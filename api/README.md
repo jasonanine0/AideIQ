@@ -1,6 +1,6 @@
 # AideIQ API
 
-Backend for ReportRight, AideIQ's voice incident reporting. This is build step 1 from the pilot plan: the server, logins, roles and database. Speech, AI extraction, PDF export and the mobile app come next.
+Backend for ReportRight, AideIQ's voice incident reporting: logins, roles, shift windows, encrypted reports, the audit log, and voice recording. Supervisor screens, PDF export and Microsoft sign in come next.
 
 ## Run it locally
 
@@ -20,6 +20,32 @@ Get a demo token, then call the API with it:
 curl -s localhost:4000/dev/token -H 'content-type: application/json' -d '{"user_id":"<id from seed output>"}'
 curl -s localhost:4000/reports -H 'authorization: Bearer <token>'
 ```
+
+## Voice
+
+Staff record what happened in their own words. The API sends the audio to Azure AI Speech (fast transcription), then sends the transcript to Azure OpenAI, which returns the report answers as strict JSON.
+
+Set all five in `.env` to turn it on. Leave all five out to run without voice; the app then hides the record button.
+
+```
+AZURE_SPEECH_ENDPOINT=https://<speech resource>.cognitiveservices.azure.com
+AZURE_SPEECH_KEY=...
+AZURE_OPENAI_ENDPOINT=https://<openai resource>.openai.azure.com
+AZURE_OPENAI_KEY=...
+AZURE_OPENAI_DEPLOYMENT=<deployment name, for example gpt-4.1-mini>
+```
+
+The deployment must support structured outputs (gpt-4o, gpt-4.1 and newer do).
+
+| Rule | Where |
+|---|---|
+| A recording only fills questions that are still blank. It never overwrites an answer staff typed. | `fillBlanks` in `src/voice/extract.ts` |
+| Every value the model returns goes through the same validation as typed answers. Bad values are dropped, not fixed. | `toFields` |
+| The model is told to return null for anything not said, and never to guess. | `extractionPrompt` |
+| The suggested level is only a suggestion. The supervisor confirms it on approval. | `suggested_level` |
+| Audio is never stored. It lives in memory for one request. The transcript is encrypted like everything else. | `POST /reports/:id/recording` |
+| If speech or extraction fails, the report is left unchanged and the error says so. There is no pretend transcript. | same |
+| Access is checked before any audio is sent to Azure. | same |
 
 ## Tests
 
@@ -61,6 +87,7 @@ npm run typecheck
 | GET | `/reports?status=` | signed in | list what you are allowed to see |
 | GET | `/reports/:id` | signed in | one report |
 | PATCH | `/reports/:id` | owner or supervisor | merge `fields`, staff may set `transcript` |
+| POST | `/reports/:id/recording` | staff | audio body (`audio/wav`, `audio/aac`, `audio/webm` and others); fills blank answers, returns the report plus `filled_from_recording` |
 | POST | `/reports/:id/submit` | staff | send to supervisor |
 | POST | `/reports/:id/return` | supervisor | send back `{ reason }` |
 | POST | `/reports/:id/approve` | supervisor | lock it `{ confirmed_level }` |
@@ -71,4 +98,5 @@ npm run typecheck
 1. Switch `AUTH_MODE=entra` and set `ENTRA_TENANT_ID` and `ENTRA_AUDIENCE`. Link each user's Entra object ID in `users.entra_oid`.
 2. Keep `DATA_ENCRYPTION_KEY` in Azure Key Vault, not in a file.
 3. Check the levels and codes in `src/reports/fields.ts` against the current edition of NJ DDD Circular #14.
-4. Finish the compliance checklist in the pilot plan.
+4. Confirm the agency's Azure subscription is covered by Microsoft's HIPAA business associate agreement before voice is used with real incidents.
+5. Finish the compliance checklist in the pilot plan.

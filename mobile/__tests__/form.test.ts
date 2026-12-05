@@ -1,3 +1,4 @@
+import { formatDuration } from "../src/report/duration";
 import { diff } from "../src/report/diff";
 import { normalizeTime, splitIso, stillNeeded, toIso } from "../src/report/questions";
 
@@ -46,4 +47,13 @@ describe("diff", () => {
   it("sends null for a cleared answer", () => expect(diff({ location: "Kitchen" }, { location: "" })).toEqual({ location: null }));
 
   it("sends nothing when nothing changed", () => expect(diff({ injury_occurred: true }, { injury_occurred: true })).toEqual({}));
+});
+
+describe("formatDuration", () => {
+  it.each([
+    [0, "0:00"],
+    [9_400, "0:09"],
+    [65_000, "1:05"],
+    [600_000, "10:00"],
+  ])("shows %d ms as %s", (ms, out) => expect(formatDuration(ms)).toBe(out));
 });

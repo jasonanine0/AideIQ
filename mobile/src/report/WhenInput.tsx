@@ -12,10 +12,12 @@ type Props = {
   onChange: (v: { date?: string; time?: string }) => void;
   neededDate?: boolean;
   neededTime?: boolean;
+  recordedDate?: boolean;
+  recordedTime?: boolean;
 };
 
 // Date as Today / Yesterday / typed, and a time that accepts "230", "2:30" or "14:30".
-export function WhenInput({ dateLabel, timeLabel, date, time, onChange, neededDate, neededTime }: Props) {
+export function WhenInput({ dateLabel, timeLabel, date, time, onChange, neededDate, neededTime, recordedDate, recordedTime }: Props) {
   const today = localDate();
   const yday = yesterday();
   const preset = date === today ? "today" : date === yday ? "yesterday" : date ? "other" : undefined;
@@ -43,7 +45,7 @@ export function WhenInput({ dateLabel, timeLabel, date, time, onChange, neededDa
 
   return (
     <View>
-      <Field label={dateLabel} needed={neededDate} error={dateError}>
+      <Field label={dateLabel} needed={neededDate} recorded={recordedDate} error={dateError}>
         <Choice
           options={[
             { label: "Today", value: "today" },
@@ -78,7 +80,7 @@ export function WhenInput({ dateLabel, timeLabel, date, time, onChange, neededDa
         ) : null}
       </Field>
 
-      <Field label={timeLabel} hint="24 hour clock, or tap Now" needed={neededTime} error={timeError}>
+      <Field label={timeLabel} hint="24 hour clock, or tap Now" needed={neededTime} recorded={recordedTime} error={timeError}>
         <View style={st.timeRow}>
           <Input
             style={{ flex: 1, minWidth: 0 }}

@@ -48,7 +48,7 @@ export type Report = {
   updated_at: string;
 };
 
-export type Me = { id: string; role: Role; display_name: string; residence_id: string };
+export type Me = { id: string; role: Role; display_name: string; residence_id: string; voice_enabled: boolean };
 export type Client = { id: string; agency_client_id: string; initials: string };
 export type DemoUser = { id: string; display_name: string; role: Role };
 export type SubmitReceipt = { id: string; status: "submitted"; submitted_at: string };

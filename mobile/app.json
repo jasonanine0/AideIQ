@@ -1,13 +1,16 @@
 {
   "expo": {
-    "name": "aideiq-mobile",
-    "slug": "aideiq-mobile",
+    "name": "AideIQ",
+    "slug": "aideiq",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "AideIQ records your incident account so it can fill in the report for you to check."
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -20,6 +23,15 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "AideIQ records your incident account so it can fill in the report for you to check.",
+          "recordAudioAndroid": true
+        }
+      ]
+    ]
   }
 }

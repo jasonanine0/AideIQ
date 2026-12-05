@@ -1,10 +1,10 @@
 # AideIQ mobile
 
-The staff side of ReportRight: start an incident report, answer the questions, send it to the supervisor. React Native with Expo, TypeScript throughout. Talks to `aideiq-api`.
+The staff side of ReportRight: start an incident report, answer the questions, send it to the supervisor. React Native with Expo, TypeScript throughout. Talks to the API in `../api`.
 
 ## Run it
 
-Start the API first (see `aideiq-api/README.md`), seeded with demo data, and add the web origin to its `CORS_ORIGINS` if you use the browser.
+Start the API first (see `../api/README.md`), seeded with demo data, and add the web origin to its `CORS_ORIGINS` if you use the browser.
 
 ```bash
 npm install
@@ -25,7 +25,7 @@ npm run typecheck # strict, unused code is an error
 | Sign in | Lists demo users from an API running in dev mode. Shows why you were signed out: idle, expired, or off shift. |
 | Incident reports | Reports sent back to you, with the supervisor's reason, then your drafts. Submitted reports are not shown. |
 | Who was involved? | Clients in your own house, by initials and agency ID. |
-| Incident report | When, what happened, what you did, injury, guardian. Saves automatically about a second after you stop typing, and again when you leave. Tapping Send lists any unanswered questions in plain words instead of sending. Warns when the guardian has not been told within 2 hours. |
+| Incident report | Record what happened in your own words, and the answers fill in, each marked "From recording" until you change it. Or type them: when, what happened, what you did, injury, guardian. Saves automatically about a second after you stop typing, and again when you leave. Tapping Send lists any unanswered questions in plain words instead of sending. Warns when the guardian has not been told within 2 hours. |
 | Sent | Confirmation and a reference number. |
 
 ## How it behaves
@@ -35,13 +35,14 @@ npm run typecheck # strict, unused code is an error
 3. Only changed answers are sent to the server. Clearing an answer clears it on the server too.
 4. If a save fails, the footer says so and Send will not submit stale answers.
 5. Network errors, timeouts and rejected answers each get their own message. Nothing fails silently.
+6. Recordings stop by themselves at 10 minutes. If sending fails, the recording stays on the phone and Try again resends it.
+7. Typed answers are saved before a recording is sent, so the recording never overwrites them.
 
 ## Not in this build yet
 
-1. Voice recording and transcription (build step 2). Staff can use the phone keyboard's dictation button in any text box meanwhile.
-2. Microsoft Entra sign in. Against a server not in dev mode, the sign in screen says so rather than showing a button that does nothing.
-3. Supervisor review. A supervisor who signs in is told this plainly.
-4. Witnesses and the "who else was notified" list. The API accepts them; the form does not ask yet.
+1. Microsoft Entra sign in. Against a server not in dev mode, the sign in screen says so rather than showing a button that does nothing.
+2. Supervisor review. A supervisor who signs in is told this plainly.
+3. Witnesses and the "who else was notified" list. The API accepts them; the form does not ask yet.
 
 ## Layout
 
@@ -51,8 +52,14 @@ src/api/                typed client and response types (mirror aideiq-api)
 src/auth/               session, idle sign out, token storage
 src/report/questions.ts plain questions, incident types, time helpers
 src/report/WhenInput    date and time entry
+src/report/RecordPanel  record, send, retry, and the result message
+src/report/recording.ts recording format per platform and upload
 src/report/diff.ts      what changed since the last save
 src/screens/            one file per screen
 src/ui/                 buttons, fields, choices, notices, lists
 src/theme.ts            colours, spacing, type sizes
 ```
+
+## Testing in a browser
+
+`../e2e/staff_flow.py` types a full report. `../e2e/voice_flow.py` records with Chrome's fake microphone against an API pointed at `../e2e/fake-azure.mjs`, a local stand in that answers in Azure's documented format. It is for tests only; the API has no pretend mode.

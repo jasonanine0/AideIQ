@@ -86,15 +86,17 @@ type FieldProps = {
   hint?: string;
   error?: string;
   needed?: boolean;
+  // Marks an answer the recording filled in, so staff know to check it.
+  recorded?: boolean;
   children: ReactNode;
 };
 
-export function Field({ label, hint, error, needed, children }: FieldProps) {
+export function Field({ label, hint, error, needed, recorded, children }: FieldProps) {
   return (
     <View style={s.field}>
       <View style={s.labelRow}>
         <Text style={type.label}>{label}</Text>
-        {needed ? <Text style={s.needed}>Needed</Text> : null}
+        {needed ? <Text style={s.needed}>Needed</Text> : recorded ? <Text style={s.recorded}>From recording</Text> : null}
       </View>
       {hint ? <Text style={[type.hint, { marginBottom: space.sm }]}>{hint}</Text> : null}
       {children}
@@ -247,7 +249,17 @@ const s = StyleSheet.create({
   buttonQuiet: { backgroundColor: "transparent" },
   buttonText: { fontSize: 17, fontWeight: "600", color: "#fff" },
   field: { marginBottom: space.lg },
-  labelRow: { flexDirection: "row", alignItems: "center", gap: space.sm, marginBottom: space.xs },
+  labelRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm, marginBottom: space.xs },
+  recorded: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: color.brand,
+    backgroundColor: color.brandTint,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 4,
+    overflow: "hidden",
+  },
   needed: {
     fontSize: 12,
     fontWeight: "700",

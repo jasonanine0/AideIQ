@@ -1,12 +1,14 @@
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ScrollView, Text, View, type ScrollViewInstance } from "react-native";
+import { Pressable, ScrollView, Text, View, type ScrollViewInstance } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ApiError } from "../api/client";
 import type { FieldKey, Report, ReportFields } from "../api/types";
 import { useSignedIn } from "../auth/session";
 import type { Routes } from "../navigation";
 import { INCIDENT_TYPES, QUESTIONS, WARNING_TEXT, localDate, splitIso, stillNeeded, toIso } from "../report/questions";
+import { RecordPanel } from "../report/RecordPanel";
+import type { RecordingResult } from "../report/recording";
 import { WhenInput } from "../report/WhenInput";
 import { diff } from "../report/diff";
 import { color, space, type } from "../theme";
@@ -21,7 +23,7 @@ const YES_NO = [
 type SaveState = { kind: "idle" } | { kind: "saving" } | { kind: "saved"; at: Date } | { kind: "failed"; message: string };
 
 export function ReportScreen({ navigation, route }: NativeStackScreenProps<Routes, "Report">) {
-  const { api, handleAuthError } = useSignedIn();
+  const { api, me, handleAuthError } = useSignedIn();
   const [report, setReport] = useState<Report>();
   const [fields, setFields] = useState<ReportFields>({});
   const [clientLabel, setClientLabel] = useState("");
@@ -33,6 +35,9 @@ export function ReportScreen({ navigation, route }: NativeStackScreenProps<Route
   const [guardianTold, setGuardianTold] = useState<boolean>();
   // The guardian call date is held here until a time is entered, since the API stores one timestamp.
   const [guardianDate, setGuardianDate] = useState<string>();
+  // Answers the recording filled in. The marker goes away once staff change the answer.
+  const [recorded, setRecorded] = useState<Set<FieldKey>>(new Set());
+  const [showTranscript, setShowTranscript] = useState(false);
 
   const serverFields = useRef<ReportFields>({});
   const latest = useRef<ReportFields>({});
@@ -76,11 +81,27 @@ export function ReportScreen({ navigation, route }: NativeStackScreenProps<Route
   // Save shortly after the last change, and again when leaving the screen.
   const update = (patch: ReportFields) => {
     setFields((f) => ({ ...f, ...patch }));
+    setRecorded((r) => {
+      const keys = Object.keys(patch) as FieldKey[];
+      if (!keys.some((k) => r.has(k))) return r;
+      const next = new Set(r);
+      keys.forEach((k) => next.delete(k));
+      return next;
+    });
     clearTimeout(timer.current);
     timer.current = setTimeout(() => void flush(), AUTOSAVE_MS);
   };
   useEffect(() => navigation.addListener("beforeRemove", () => void flush()), [navigation, flush]);
   useEffect(() => () => clearTimeout(timer.current), []);
+
+  const applyRecording = (r: RecordingResult) => {
+    clearTimeout(timer.current);
+    serverFields.current = r.fields;
+    setReport(r);
+    setFields(r.fields);
+    setRecorded((prev) => new Set([...prev, ...r.filled_from_recording]));
+    if (r.fields.guardian_notified_at) setGuardianTold(true);
+  };
 
   const send = async () => {
     setTriedToSend(true);
@@ -152,6 +173,25 @@ export function ReportScreen({ navigation, route }: NativeStackScreenProps<Route
             </Notice>
           ) : null}
 
+          {me.voice_enabled ? (
+            <RecordPanel
+              beforeSend={flush}
+              send={(uri) => api.record(route.params.id, uri)}
+              onResult={applyRecording}
+              onAuthError={handleAuthError}
+              hasTranscript={!!report.transcript}
+            />
+          ) : null}
+
+          {report.transcript ? (
+            <View style={{ marginTop: -space.md, marginBottom: space.xl }}>
+              <Pressable onPress={() => setShowTranscript((v) => !v)} accessibilityRole="button" style={{ paddingVertical: space.sm }}>
+                <Text style={[type.label, { color: color.brand }]}>{showTranscript ? "Hide what you said" : "Show what you said"}</Text>
+              </Pressable>
+              {showTranscript ? <Text style={[type.body, { color: color.inkMuted }]}>{report.transcript}</Text> : null}
+            </View>
+          ) : null}
+
           {report.warnings.map((w) => (
             <Notice key={w} tone="warning">
               {WARNING_TEXT[w]}
@@ -166,6 +206,8 @@ export function ReportScreen({ navigation, route }: NativeStackScreenProps<Route
               time={fields.incident_time}
               neededDate={show("incident_date")}
               neededTime={show("incident_time")}
+              recordedDate={recorded.has("incident_date")}
+              recordedTime={recorded.has("incident_time")}
               onChange={({ date, time }) =>
                 update({ ...(date ? { incident_date: date } : {}), ...(time ? { incident_time: time } : {}) })
               }
@@ -173,7 +215,7 @@ export function ReportScreen({ navigation, route }: NativeStackScreenProps<Route
           </Section>
 
           <Section title="What happened">
-            <Field label={QUESTIONS.incident_type} hint="Your supervisor picks the exact DDD code." needed={show("incident_type")}>
+            <Field label={QUESTIONS.incident_type} recorded={recorded.has("incident_type")} hint="Your supervisor picks the exact DDD code." needed={show("incident_type")}>
               <Choice
                 wrap
                 options={INCIDENT_TYPES.map((t) => ({ label: t, value: t as string }))}
@@ -181,36 +223,36 @@ export function ReportScreen({ navigation, route }: NativeStackScreenProps<Route
                 onChange={(t) => update({ incident_type: t })}
               />
             </Field>
-            <Field label={QUESTIONS.location} needed={show("location")}>
+            <Field label={QUESTIONS.location} recorded={recorded.has("location")} needed={show("location")}>
               <Input value={fields.location ?? ""} onChangeText={(t) => update({ location: t })} placeholder="For example, kitchen" maxLength={200} />
             </Field>
-            <Field label={QUESTIONS.description} hint="Say it the way it happened, in order. Use initials, not full names." needed={show("description")}>
+            <Field label={QUESTIONS.description} recorded={recorded.has("description")} hint="Say it the way it happened, in order. Use initials, not full names." needed={show("description")}>
               <Input multiline value={fields.description ?? ""} onChangeText={(t) => update({ description: t })} maxLength={5000} />
             </Field>
-            <Field label={QUESTIONS.antecedent} hint="Optional">
+            <Field label={QUESTIONS.antecedent} recorded={recorded.has("antecedent")} hint="Optional">
               <Input multiline value={fields.antecedent ?? ""} onChangeText={(t) => update({ antecedent: t })} maxLength={2000} />
             </Field>
           </Section>
 
           <Section title="What you did">
-            <Field label={QUESTIONS.actions_taken} needed={show("actions_taken")}>
+            <Field label={QUESTIONS.actions_taken} recorded={recorded.has("actions_taken")} needed={show("actions_taken")}>
               <Input multiline value={fields.actions_taken ?? ""} onChangeText={(t) => update({ actions_taken: t })} maxLength={3000} />
             </Field>
-            <Field label={QUESTIONS.called_911} hint="Danielle's Law: always call 911 in a life threatening emergency.">
+            <Field label={QUESTIONS.called_911} recorded={recorded.has("called_911")} hint="Danielle's Law: always call 911 in a life threatening emergency.">
               <Choice options={YES_NO} value={fields.called_911} onChange={(v) => update({ called_911: v })} />
             </Field>
-            <Field label={QUESTIONS.law_enforcement_notified}>
+            <Field label={QUESTIONS.law_enforcement_notified} recorded={recorded.has("law_enforcement_notified")}>
               <Choice options={YES_NO} value={fields.law_enforcement_notified} onChange={(v) => update({ law_enforcement_notified: v })} />
             </Field>
           </Section>
 
           <Section title="Injury">
-            <Field label={QUESTIONS.injury_occurred} needed={show("injury_occurred")}>
+            <Field label={QUESTIONS.injury_occurred} recorded={recorded.has("injury_occurred")} needed={show("injury_occurred")}>
               <Choice options={YES_NO} value={fields.injury_occurred} onChange={(v) => update({ injury_occurred: v })} />
             </Field>
             {fields.injury_occurred ? (
               <>
-                <Field label={QUESTIONS.injury_level} needed={show("injury_level")}>
+                <Field label={QUESTIONS.injury_level} recorded={recorded.has("injury_level")} needed={show("injury_level")}>
                   <View style={{ gap: space.sm }}>
                     <Choice
                       wrap
@@ -224,12 +266,12 @@ export function ReportScreen({ navigation, route }: NativeStackScreenProps<Route
                     />
                   </View>
                 </Field>
-                <Field label={QUESTIONS.injury_description} hint="What it looks like and where on the body." needed={show("injury_description")}>
+                <Field label={QUESTIONS.injury_description} recorded={recorded.has("injury_description")} hint="What it looks like and where on the body." needed={show("injury_description")}>
                   <Input multiline value={fields.injury_description ?? ""} onChangeText={(t) => update({ injury_description: t })} maxLength={2000} />
                 </Field>
               </>
             ) : null}
-            <Field label={QUESTIONS.medical_attention} needed={show("medical_attention")}>
+            <Field label={QUESTIONS.medical_attention} recorded={recorded.has("medical_attention")} needed={show("medical_attention")}>
               <Choice options={YES_NO} value={fields.medical_attention} onChange={(v) => update({ medical_attention: v })} />
             </Field>
           </Section>
@@ -251,7 +293,7 @@ export function ReportScreen({ navigation, route }: NativeStackScreenProps<Route
             </Field>
             {guardianTold ? (
               <>
-                <Field label={QUESTIONS.guardian_notified_by}>
+                <Field label={QUESTIONS.guardian_notified_by} recorded={recorded.has("guardian_notified_by")}>
                   <Choice
                     options={[
                       { label: "Phone", value: "phone" as const },
@@ -264,6 +306,7 @@ export function ReportScreen({ navigation, route }: NativeStackScreenProps<Route
                 <WhenInput
                   dateLabel="What day?"
                   timeLabel="What time?"
+                  recordedTime={recorded.has("guardian_notified_at")}
                   date={guardianWhen?.date ?? guardianDate}
                   time={guardianWhen?.time}
                   onChange={({ date, time }) => {
