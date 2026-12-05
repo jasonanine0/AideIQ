@@ -1,0 +1,281 @@
+import { Router, type Request } from "express";
+import type { PoolClient } from "pg";
+import { z } from "zod";
+import { audit } from "../audit.js";
+import { requireRole, type AuthUser } from "../auth/middleware.js";
+import type { FieldCipher } from "../crypto.js";
+import type { Db } from "../db/pool.js";
+import { HttpError, notFound } from "../errors.js";
+import { INCIDENT_LEVELS, ReportFields, complianceWarnings, missingForApproval, missingForSubmit } from "./fields.js";
+
+type Status = "draft" | "submitted" | "returned" | "approved";
+
+type ReportRow = {
+  id: string;
+  agency_id: string;
+  residence_id: string;
+  client_id: string;
+  created_by: string;
+  status: Status;
+  fields_enc: string;
+  transcript_enc: string | null;
+  return_reason_enc: string | null;
+  suggested_level: string | null;
+  confirmed_level: string | null;
+  submitted_at: Date | null;
+  approved_at: Date | null;
+  approved_by: string | null;
+  created_at: Date;
+  updated_at: Date;
+};
+
+// Staff see only their own reports while they can still work on them. Once submitted,
+// a report leaves their view, so there is nothing to browse from home.
+// Supervisors see everything past draft in their own residence.
+function canView(user: AuthUser, r: ReportRow): boolean {
+  if (user.role === "staff") return r.created_by === user.id && (r.status === "draft" || r.status === "returned");
+  return r.residence_id === user.residenceId && r.status !== "draft";
+}
+
+function canEdit(user: AuthUser, r: ReportRow): boolean {
+  if (user.role === "staff") return r.created_by === user.id && (r.status === "draft" || r.status === "returned");
+  return r.residence_id === user.residenceId && r.status === "submitted";
+}
+
+const CreateBody = z.object({
+  client_id: z.uuid(),
+  fields: ReportFields.default({}),
+  transcript: z.string().max(50_000).optional(),
+}).strict();
+
+// A field set to null in a PATCH is cleared, so staff can erase an answer they typed by mistake.
+const FieldKeys = Object.keys(ReportFields.shape) as (keyof ReportFields)[];
+const PatchBody = z.object({
+  fields: z
+    .record(z.string(), z.unknown())
+    .transform((raw, ctx) => {
+      const clear = Object.keys(raw).filter((k) => raw[k] === null);
+      const unknown = clear.filter((k) => !FieldKeys.includes(k as keyof ReportFields));
+      if (unknown.length) ctx.addIssue({ code: "custom", message: `unknown fields: ${unknown.join(", ")}` });
+      const set = ReportFields.safeParse(Object.fromEntries(Object.entries(raw).filter(([, v]) => v !== null)));
+      if (!set.success) for (const i of set.error.issues) ctx.addIssue({ ...i, code: "custom", message: i.message });
+      return { set: set.success ? set.data : {}, clear: clear as (keyof ReportFields)[] };
+    })
+    .optional(),
+  transcript: z.string().max(50_000).optional(),
+  suggested_level: z.enum(INCIDENT_LEVELS).optional(),
+}).strict();
+
+const ReturnBody = z.object({ reason: z.string().trim().min(1).max(2000) }).strict();
+const ApproveBody = z.object({ confirmed_level: z.enum(INCIDENT_LEVELS) }).strict();
+const ListQuery = z.object({ status: z.enum(["draft", "submitted", "returned", "approved"]).optional() });
+
+function parse<T>(schema: z.ZodType<T>, value: unknown): T {
+  const result = schema.safeParse(value);
+  if (!result.success) {
+    throw new HttpError(400, "invalid_request", "Request did not pass validation",
+      result.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })));
+  }
+  return result.data;
+}
+
+export function reportsRouter(db: Db, cipher: FieldCipher): Router {
+  const router = Router();
+
+  const present = (r: ReportRow) => {
+    const fields = cipher.decryptJson<ReportFields>(r.fields_enc);
+    return {
+    id: r.id,
+    client_id: r.client_id,
+    created_by: r.created_by,
+    status: r.status,
+    fields,
+    transcript: r.transcript_enc ? cipher.decrypt(r.transcript_enc) : null,
+    return_reason: r.return_reason_enc ? cipher.decrypt(r.return_reason_enc) : null,
+    suggested_level: r.suggested_level,
+    confirmed_level: r.confirmed_level,
+    missing_fields: r.status === "submitted" ? missingForApproval(fields) : missingForSubmit(fields),
+    warnings: r.status === "approved" && !fields.guardian_notified_at ? [] : complianceWarnings(fields),
+    submitted_at: r.submitted_at,
+    approved_at: r.approved_at,
+    approved_by: r.approved_by,
+    created_at: r.created_at,
+    updated_at: r.updated_at,
+    };
+  };
+
+  async function inTx<T>(fn: (tx: PoolClient) => Promise<T>): Promise<T> {
+    const tx = await db.connect();
+    try {
+      await tx.query("BEGIN");
+      const out = await fn(tx);
+      await tx.query("COMMIT");
+      return out;
+    } catch (err) {
+      await tx.query("ROLLBACK");
+      throw err;
+    } finally {
+      tx.release();
+    }
+  }
+
+  // Locks the row for the rest of the transaction. Returns 404 for anything the caller
+  // may not see, so the API never confirms that someone else's report exists.
+  async function lockVisible(tx: PoolClient, user: AuthUser, id: string): Promise<ReportRow> {
+    if (!z.uuid().safeParse(id).success) throw notFound();
+    const { rows } = await tx.query<ReportRow>("SELECT * FROM reports WHERE id = $1 AND agency_id = $2 FOR UPDATE", [
+      id,
+      user.agencyId,
+    ]);
+    const row = rows[0];
+    if (!row || !canView(user, row)) throw notFound();
+    return row;
+  }
+
+  const who = (req: Request) => ({ userId: req.user!.id, ip: req.ip });
+
+  router.post("/", requireRole("staff"), async (req, res) => {
+    const user = req.user!;
+    const body = parse(CreateBody, req.body);
+
+    const client = await db.query("SELECT 1 FROM clients WHERE id = $1 AND residence_id = $2", [
+      body.client_id,
+      user.residenceId,
+    ]);
+    if (client.rowCount === 0) throw new HttpError(400, "unknown_client", "Client is not in your residence");
+
+    const row = await inTx(async (tx) => {
+      const { rows } = await tx.query<ReportRow>(
+        `INSERT INTO reports (agency_id, residence_id, client_id, created_by, fields_enc, transcript_enc)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
+        [
+          user.agencyId,
+          user.residenceId,
+          body.client_id,
+          user.id,
+          cipher.encryptJson(body.fields),
+          body.transcript ? cipher.encrypt(body.transcript) : null,
+        ],
+      );
+      await audit(tx, { ...who(req), action: "report.create", reportId: rows[0]!.id });
+      return rows[0]!;
+    });
+    res.status(201).json(present(row));
+  });
+
+  router.get("/", async (req, res) => {
+    const user = req.user!;
+    const { status } = parse(ListQuery, req.query);
+
+    const { rows } =
+      user.role === "staff"
+        ? await db.query<ReportRow>(
+            `SELECT * FROM reports WHERE created_by = $1 AND status IN ('draft', 'returned')
+               AND ($2::report_status IS NULL OR status = $2) ORDER BY updated_at DESC`,
+            [user.id, status ?? null],
+          )
+        : await db.query<ReportRow>(
+            `SELECT * FROM reports WHERE residence_id = $1 AND status <> 'draft'
+               AND ($2::report_status IS NULL OR status = $2) ORDER BY updated_at DESC LIMIT 200`,
+            [user.residenceId, status ?? null],
+          );
+    res.json({ reports: rows.map(present) });
+  });
+
+  router.get("/:id", async (req, res) => {
+    const row = await inTx(async (tx) => {
+      const r = await lockVisible(tx, req.user!, req.params.id as string);
+      await audit(tx, { ...who(req), action: "report.view", reportId: r.id });
+      return r;
+    });
+    res.json(present(row));
+  });
+
+  router.patch("/:id", async (req, res) => {
+    const user = req.user!;
+    const body = parse(PatchBody, req.body);
+    if (user.role === "supervisor" && body.transcript !== undefined) {
+      throw new HttpError(400, "invalid_request", "Supervisors edit fields, not the original transcript");
+    }
+
+    const row = await inTx(async (tx) => {
+      const current = await lockVisible(tx, user, req.params.id as string);
+      if (!canEdit(user, current)) throw new HttpError(409, "not_editable", `Report is ${current.status}`);
+
+      const merged: ReportFields = { ...cipher.decryptJson<ReportFields>(current.fields_enc), ...(body.fields?.set ?? {}) };
+      for (const k of body.fields?.clear ?? []) delete merged[k];
+      const { rows } = await tx.query<ReportRow>(
+        `UPDATE reports SET fields_enc = $2,
+            transcript_enc = COALESCE($3, transcript_enc),
+            suggested_level = COALESCE($4, suggested_level),
+            updated_at = now()
+          WHERE id = $1 RETURNING *`,
+        [
+          current.id,
+          cipher.encryptJson(merged),
+          body.transcript !== undefined ? cipher.encrypt(body.transcript) : null,
+          body.suggested_level ?? null,
+        ],
+      );
+      await audit(tx, { ...who(req), action: "report.edit", reportId: current.id });
+      return rows[0]!;
+    });
+    res.json(present(row));
+  });
+
+  router.post("/:id/submit", requireRole("staff"), async (req, res) => {
+    const row = await inTx(async (tx) => {
+      const current = await lockVisible(tx, req.user!, req.params.id as string);
+      const missing = missingForSubmit(cipher.decryptJson<ReportFields>(current.fields_enc));
+      if (missing.length > 0) {
+        throw new HttpError(422, "missing_fields", "Report is missing required fields", { missing });
+      }
+      const { rows } = await tx.query<ReportRow>(
+        `UPDATE reports SET status = 'submitted', submitted_at = now(), return_reason_enc = NULL, updated_at = now()
+          WHERE id = $1 RETURNING *`,
+        [current.id],
+      );
+      await audit(tx, { ...who(req), action: "report.submit", reportId: current.id });
+      return rows[0]!;
+    });
+    // Staff lose sight of the report once it is submitted, so return a receipt only.
+    res.json({ id: row.id, status: row.status, submitted_at: row.submitted_at });
+  });
+
+  router.post("/:id/return", requireRole("supervisor"), async (req, res) => {
+    const { reason } = parse(ReturnBody, req.body);
+    const row = await inTx(async (tx) => {
+      const current = await lockVisible(tx, req.user!, req.params.id as string);
+      if (current.status !== "submitted") throw new HttpError(409, "bad_status", `Report is ${current.status}`);
+      const { rows } = await tx.query<ReportRow>(
+        `UPDATE reports SET status = 'returned', return_reason_enc = $2, updated_at = now() WHERE id = $1 RETURNING *`,
+        [current.id, cipher.encrypt(reason)],
+      );
+      await audit(tx, { ...who(req), action: "report.return", reportId: current.id });
+      return rows[0]!;
+    });
+    res.json(present(row));
+  });
+
+  router.post("/:id/approve", requireRole("supervisor"), async (req, res) => {
+    const { confirmed_level } = parse(ApproveBody, req.body);
+    const row = await inTx(async (tx) => {
+      const current = await lockVisible(tx, req.user!, req.params.id as string);
+      if (current.status !== "submitted") throw new HttpError(409, "bad_status", `Report is ${current.status}`);
+      const missing = missingForApproval(cipher.decryptJson<ReportFields>(current.fields_enc));
+      if (missing.length > 0) {
+        throw new HttpError(422, "missing_fields", "Report is missing required fields", { missing });
+      }
+      const { rows } = await tx.query<ReportRow>(
+        `UPDATE reports SET status = 'approved', confirmed_level = $2, approved_by = $3, approved_at = now(), updated_at = now()
+          WHERE id = $1 RETURNING *`,
+        [current.id, confirmed_level, req.user!.id],
+      );
+      await audit(tx, { ...who(req), action: "report.approve", reportId: current.id });
+      return rows[0]!;
+    });
+    res.json(present(row));
+  });
+
+  return router;
+}

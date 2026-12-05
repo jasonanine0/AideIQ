@@ -1,0 +1,70 @@
+import cors from "cors";
+import express from "express";
+import helmet from "helmet";
+import { z } from "zod";
+import { authenticate } from "./auth/middleware.js";
+import { issueDevToken, verifierFromConfig, type TokenVerifier } from "./auth/tokens.js";
+import type { Config } from "./config.js";
+import { FieldCipher } from "./crypto.js";
+import type { Db } from "./db/pool.js";
+import { HttpError, errorHandler } from "./errors.js";
+import { reportsRouter } from "./reports/routes.js";
+
+export function createApp(config: Config, db: Db, verifier: TokenVerifier = verifierFromConfig(config)) {
+  const app = express();
+  const cipher = new FieldCipher(config.DATA_ENCRYPTION_KEY);
+  const origins = config.CORS_ORIGINS.split(",").map((o) => o.trim()).filter(Boolean);
+
+  app.set("trust proxy", 1);
+  app.disable("x-powered-by");
+  app.use(helmet());
+  // Only listed origins. The mobile app does not send an Origin header, so it is unaffected.
+  app.use(cors({ origin: origins, credentials: false }));
+  app.use(express.json({ limit: "200kb" }));
+
+  app.get("/health", async (_req, res) => {
+    await db.query("SELECT 1");
+    res.json({ ok: true });
+  });
+
+  if (config.AUTH_MODE === "dev") {
+    // Local and demo use only. config.ts refuses dev auth in production.
+    app.post("/dev/token", async (req, res) => {
+      const body = z.object({ user_id: z.uuid() }).safeParse(req.body);
+      if (!body.success) throw new HttpError(400, "invalid_request", "user_id is required");
+      const found = await db.query("SELECT 1 FROM users WHERE id = $1 AND active", [body.data.user_id]);
+      if (found.rowCount === 0) throw new HttpError(404, "not_found", "No such user");
+      res.json({ token: await issueDevToken(config.DEV_JWT_SECRET!, body.data.user_id) });
+    });
+
+    // Lets the demo sign in screen list the seeded users. Never mounted outside dev mode.
+    app.get("/dev/users", async (_req, res) => {
+      const { rows } = await db.query(
+        "SELECT id, display_name, role FROM users WHERE active ORDER BY role DESC, display_name",
+      );
+      res.json({ users: rows });
+    });
+  }
+
+  const auth = authenticate(db, verifier, config.SHIFT_GRACE_MINUTES);
+
+  app.get("/me", auth, (req, res) => {
+    const u = req.user!;
+    res.json({ id: u.id, role: u.role, display_name: u.displayName, residence_id: u.residenceId });
+  });
+
+  // Clients in the caller's own residence, for the "who was involved" picker.
+  app.get("/clients", auth, async (req, res) => {
+    const { rows } = await db.query(
+      "SELECT id, agency_client_id, initials FROM clients WHERE residence_id = $1 ORDER BY initials",
+      [req.user!.residenceId],
+    );
+    res.json({ clients: rows });
+  });
+
+  app.use("/reports", auth, reportsRouter(db, cipher));
+
+  app.use((_req, _res, next) => next(new HttpError(404, "not_found", "Not found")));
+  app.use(errorHandler);
+  return app;
+}

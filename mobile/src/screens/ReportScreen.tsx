@@ -1,0 +1,304 @@
+import type { NativeStackScreenProps } from "@react-navigation/native-stack";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ScrollView, Text, View, type ScrollViewInstance } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { ApiError } from "../api/client";
+import type { FieldKey, Report, ReportFields } from "../api/types";
+import { useSignedIn } from "../auth/session";
+import type { Routes } from "../navigation";
+import { INCIDENT_TYPES, QUESTIONS, WARNING_TEXT, localDate, splitIso, stillNeeded, toIso } from "../report/questions";
+import { WhenInput } from "../report/WhenInput";
+import { diff } from "../report/diff";
+import { color, space, type } from "../theme";
+import { Button, Choice, Field, Input, Loading, Notice, Section } from "../ui";
+
+const AUTOSAVE_MS = 1200;
+const YES_NO = [
+  { label: "Yes", value: true },
+  { label: "No", value: false },
+];
+
+type SaveState = { kind: "idle" } | { kind: "saving" } | { kind: "saved"; at: Date } | { kind: "failed"; message: string };
+
+export function ReportScreen({ navigation, route }: NativeStackScreenProps<Routes, "Report">) {
+  const { api, handleAuthError } = useSignedIn();
+  const [report, setReport] = useState<Report>();
+  const [fields, setFields] = useState<ReportFields>({});
+  const [clientLabel, setClientLabel] = useState("");
+  const [loadError, setLoadError] = useState<string>();
+  const [save, setSave] = useState<SaveState>({ kind: "idle" });
+  const [sending, setSending] = useState(false);
+  const [triedToSend, setTriedToSend] = useState(false);
+  const [sendError, setSendError] = useState<string>();
+  const [guardianTold, setGuardianTold] = useState<boolean>();
+  // The guardian call date is held here until a time is entered, since the API stores one timestamp.
+  const [guardianDate, setGuardianDate] = useState<string>();
+
+  const serverFields = useRef<ReportFields>({});
+  const latest = useRef<ReportFields>({});
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const scroll = useRef<ScrollViewInstance>(null);
+  latest.current = fields;
+
+  useEffect(() => {
+    Promise.all([api.report(route.params.id), api.clients()])
+      .then(([r, clients]) => {
+        setReport(r);
+        setFields(r.fields);
+        serverFields.current = r.fields;
+        setGuardianTold(r.fields.guardian_notified_at ? true : undefined);
+        const c = clients.find((x) => x.id === r.client_id);
+        setClientLabel(c ? `${c.initials}, ID ${c.agency_client_id}` : "");
+      })
+      .catch((e) => {
+        if (!handleAuthError(e)) setLoadError(e instanceof ApiError ? e.message : "Couldn't open this report.");
+      });
+  }, [api, route.params.id, handleAuthError]);
+
+  const flush = useCallback(async (): Promise<boolean> => {
+    clearTimeout(timer.current);
+    const changes = diff(serverFields.current, latest.current);
+    if (Object.keys(changes).length === 0) return true;
+    setSave({ kind: "saving" });
+    try {
+      const r = await api.save(route.params.id, changes as ReportFields);
+      serverFields.current = r.fields;
+      setReport(r);
+      setSave({ kind: "saved", at: new Date() });
+      return true;
+    } catch (e) {
+      if (handleAuthError(e)) return false;
+      setSave({ kind: "failed", message: e instanceof ApiError && e.code !== "network" ? "Some answers weren't accepted." : "Not saved. You're offline or the server is down." });
+      return false;
+    }
+  }, [api, route.params.id, handleAuthError]);
+
+  // Save shortly after the last change, and again when leaving the screen.
+  const update = (patch: ReportFields) => {
+    setFields((f) => ({ ...f, ...patch }));
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => void flush(), AUTOSAVE_MS);
+  };
+  useEffect(() => navigation.addListener("beforeRemove", () => void flush()), [navigation, flush]);
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const send = async () => {
+    setTriedToSend(true);
+    setSendError(undefined);
+    if (stillNeeded(fields).length > 0) {
+      scroll.current?.scrollTo({ y: 0, animated: true });
+      return;
+    }
+    setSending(true);
+    try {
+      if (!(await flush())) {
+        setSendError("Your latest answers couldn't be saved, so the report wasn't sent.");
+        return;
+      }
+      const receipt = await api.submit(route.params.id);
+      navigation.replace("Sent", { id: receipt.id, submittedAt: receipt.submitted_at });
+    } catch (e) {
+      if (handleAuthError(e)) return;
+      if (e instanceof ApiError && e.code === "missing_fields") {
+        scroll.current?.scrollTo({ y: 0, animated: true });
+      } else {
+        setSendError(e instanceof ApiError ? e.message : "The report wasn't sent. Try again.");
+      }
+    } finally {
+      setSending(false);
+    }
+  };
+
+  if (loadError) {
+    return (
+      <View style={{ flex: 1, padding: space.lg, backgroundColor: color.canvas }}>
+        <Notice tone="danger">{loadError}</Notice>
+      </View>
+    );
+  }
+  if (!report) return <Loading />;
+
+  const needed = new Set(stillNeeded(fields));
+  const show = (k: FieldKey) => triedToSend && needed.has(k);
+  const guardianWhen = fields.guardian_notified_at ? splitIso(fields.guardian_notified_at) : undefined;
+
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: color.canvas }} edges={["bottom", "left", "right"]}>
+      <ScrollView ref={scroll} contentContainerStyle={{ padding: space.lg, paddingTop: space.xl }} keyboardShouldPersistTaps="handled">
+        <View style={{ width: "100%", maxWidth: 560, alignSelf: "center" }}>
+          <Text style={type.title} accessibilityRole="header">
+            Incident report
+          </Text>
+          <Text style={[type.hint, { marginTop: space.xs, marginBottom: space.xl }]}>
+            {clientLabel}
+            {report.status === "returned" ? "  ·  Sent back" : "  ·  Draft"}
+          </Text>
+
+          {report.status === "returned" && report.return_reason ? (
+            <Notice tone="warning" title="Your supervisor sent this back">
+              {report.return_reason}
+            </Notice>
+          ) : null}
+
+          {triedToSend && needed.size > 0 ? (
+            <Notice tone="danger" title={`Answer ${needed.size === 1 ? "this" : `these ${needed.size}`} before sending`}>
+              <View style={{ gap: space.xs }}>
+                {[...needed].map((k) => (
+                  <Text key={k} style={type.body}>
+                    {QUESTIONS[k]}
+                  </Text>
+                ))}
+              </View>
+            </Notice>
+          ) : null}
+
+          {report.warnings.map((w) => (
+            <Notice key={w} tone="warning">
+              {WARNING_TEXT[w]}
+            </Notice>
+          ))}
+
+          <Section title="When">
+            <WhenInput
+              dateLabel={QUESTIONS.incident_date}
+              timeLabel={QUESTIONS.incident_time}
+              date={fields.incident_date}
+              time={fields.incident_time}
+              neededDate={show("incident_date")}
+              neededTime={show("incident_time")}
+              onChange={({ date, time }) =>
+                update({ ...(date ? { incident_date: date } : {}), ...(time ? { incident_time: time } : {}) })
+              }
+            />
+          </Section>
+
+          <Section title="What happened">
+            <Field label={QUESTIONS.incident_type} hint="Your supervisor picks the exact DDD code." needed={show("incident_type")}>
+              <Choice
+                wrap
+                options={INCIDENT_TYPES.map((t) => ({ label: t, value: t as string }))}
+                value={fields.incident_type}
+                onChange={(t) => update({ incident_type: t })}
+              />
+            </Field>
+            <Field label={QUESTIONS.location} needed={show("location")}>
+              <Input value={fields.location ?? ""} onChangeText={(t) => update({ location: t })} placeholder="For example, kitchen" maxLength={200} />
+            </Field>
+            <Field label={QUESTIONS.description} hint="Say it the way it happened, in order. Use initials, not full names." needed={show("description")}>
+              <Input multiline value={fields.description ?? ""} onChangeText={(t) => update({ description: t })} maxLength={5000} />
+            </Field>
+            <Field label={QUESTIONS.antecedent} hint="Optional">
+              <Input multiline value={fields.antecedent ?? ""} onChangeText={(t) => update({ antecedent: t })} maxLength={2000} />
+            </Field>
+          </Section>
+
+          <Section title="What you did">
+            <Field label={QUESTIONS.actions_taken} needed={show("actions_taken")}>
+              <Input multiline value={fields.actions_taken ?? ""} onChangeText={(t) => update({ actions_taken: t })} maxLength={3000} />
+            </Field>
+            <Field label={QUESTIONS.called_911} hint="Danielle's Law: always call 911 in a life threatening emergency.">
+              <Choice options={YES_NO} value={fields.called_911} onChange={(v) => update({ called_911: v })} />
+            </Field>
+            <Field label={QUESTIONS.law_enforcement_notified}>
+              <Choice options={YES_NO} value={fields.law_enforcement_notified} onChange={(v) => update({ law_enforcement_notified: v })} />
+            </Field>
+          </Section>
+
+          <Section title="Injury">
+            <Field label={QUESTIONS.injury_occurred} needed={show("injury_occurred")}>
+              <Choice options={YES_NO} value={fields.injury_occurred} onChange={(v) => update({ injury_occurred: v })} />
+            </Field>
+            {fields.injury_occurred ? (
+              <>
+                <Field label={QUESTIONS.injury_level} needed={show("injury_level")}>
+                  <View style={{ gap: space.sm }}>
+                    <Choice
+                      wrap
+                      options={[
+                        { label: "Minor: first aid only", value: "minor" as const },
+                        { label: "Moderate: seen by a nurse or doctor", value: "moderate" as const },
+                        { label: "Major: needs a hospital", value: "major" as const },
+                      ]}
+                      value={fields.injury_level === "none" ? undefined : fields.injury_level}
+                      onChange={(v) => update({ injury_level: v })}
+                    />
+                  </View>
+                </Field>
+                <Field label={QUESTIONS.injury_description} hint="What it looks like and where on the body." needed={show("injury_description")}>
+                  <Input multiline value={fields.injury_description ?? ""} onChangeText={(t) => update({ injury_description: t })} maxLength={2000} />
+                </Field>
+              </>
+            ) : null}
+            <Field label={QUESTIONS.medical_attention} needed={show("medical_attention")}>
+              <Choice options={YES_NO} value={fields.medical_attention} onChange={(v) => update({ medical_attention: v })} />
+            </Field>
+          </Section>
+
+          <Section title="Guardian">
+            <Field label="Have you told the guardian?" hint="By phone or in person, within 2 hours of the incident.">
+              <Choice
+                options={[
+                  { label: "Yes", value: true },
+                  { label: "Not yet", value: false },
+                ]}
+                value={guardianTold}
+                onChange={(v) => {
+                  setGuardianTold(v);
+                  if (v && !guardianDate) setGuardianDate(fields.incident_date ?? localDate());
+                  if (!v) update({ guardian_notified_at: undefined, guardian_notified_by: undefined });
+                }}
+              />
+            </Field>
+            {guardianTold ? (
+              <>
+                <Field label={QUESTIONS.guardian_notified_by}>
+                  <Choice
+                    options={[
+                      { label: "Phone", value: "phone" as const },
+                      { label: "In person", value: "in_person" as const },
+                    ]}
+                    value={fields.guardian_notified_by}
+                    onChange={(v) => update({ guardian_notified_by: v })}
+                  />
+                </Field>
+                <WhenInput
+                  dateLabel="What day?"
+                  timeLabel="What time?"
+                  date={guardianWhen?.date ?? guardianDate}
+                  time={guardianWhen?.time}
+                  onChange={({ date, time }) => {
+                    if (date) setGuardianDate(date);
+                    const d = date ?? guardianDate ?? guardianWhen?.date ?? fields.incident_date ?? localDate();
+                    const t = time ?? guardianWhen?.time;
+                    if (t) update({ guardian_notified_at: toIso(d, t) });
+                  }}
+                />
+              </>
+            ) : null}
+          </Section>
+        </View>
+      </ScrollView>
+
+      <View style={{ borderTopWidth: 1, borderTopColor: color.line, backgroundColor: color.surface, padding: space.lg, paddingTop: space.md }}>
+        <View style={{ width: "100%", maxWidth: 560, alignSelf: "center", gap: space.sm }}>
+          <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+            <Text style={type.small}>
+              {needed.size === 0 ? "All required questions answered" : `${needed.size} required question${needed.size === 1 ? "" : "s"} left`}
+            </Text>
+            <Text style={[type.small, save.kind === "failed" && { color: color.danger }]} accessibilityLiveRegion="polite">
+              {save.kind === "saving"
+                ? "Saving…"
+                : save.kind === "saved"
+                  ? `Saved ${save.at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`
+                  : save.kind === "failed"
+                    ? save.message
+                    : ""}
+            </Text>
+          </View>
+          {sendError ? <Text style={[type.hint, { color: color.danger }]}>{sendError}</Text> : null}
+          <Button label="Send to supervisor" onPress={send} busy={sending} />
+        </View>
+      </View>
+    </SafeAreaView>
+  );
+}

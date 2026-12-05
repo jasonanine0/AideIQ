@@ -1,0 +1,73 @@
+import type { Client, DemoUser, Me, Report, ReportFields, SubmitReceipt } from "./types";
+
+export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:4000";
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+    readonly details?: unknown,
+  ) {
+    super(message);
+  }
+
+  get missingFields(): string[] {
+    const d = this.details as { missing?: unknown } | undefined;
+    return Array.isArray(d?.missing) ? (d.missing as string[]) : [];
+  }
+}
+
+const TIMEOUT_MS = 15_000;
+
+type Options = { method?: string; body?: unknown; token?: string | null };
+
+export async function request<T>(path: string, { method = "GET", body, token }: Options = {}): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      method,
+      signal: controller.signal,
+      headers: {
+        Accept: "application/json",
+        ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new ApiError(0, "network", "Can't reach AideIQ. Check your connection and try again.");
+  } finally {
+    clearTimeout(timer);
+  }
+
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const e = data?.error ?? {};
+    throw new ApiError(res.status, e.code ?? "unknown", e.message ?? "Something went wrong", e.details);
+  }
+  return data as T;
+}
+
+// One object per signed in session, so screens never handle tokens directly.
+export function api(token: string) {
+  return {
+    me: () => request<Me>("/me", { token }),
+    clients: () => request<{ clients: Client[] }>("/clients", { token }).then((r) => r.clients),
+    myReports: () => request<{ reports: Report[] }>("/reports", { token }).then((r) => r.reports),
+    report: (id: string) => request<Report>(`/reports/${id}`, { token }),
+    create: (clientId: string) => request<Report>("/reports", { method: "POST", token, body: { client_id: clientId } }),
+    save: (id: string, fields: ReportFields) =>
+      request<Report>(`/reports/${id}`, { method: "PATCH", token, body: { fields } }),
+    submit: (id: string) => request<SubmitReceipt>(`/reports/${id}/submit`, { method: "POST", token }),
+  };
+}
+export type Api = ReturnType<typeof api>;
+
+export const devAuth = {
+  users: () => request<{ users: DemoUser[] }>("/dev/users").then((r) => r.users),
+  token: (userId: string) =>
+    request<{ token: string }>("/dev/token", { method: "POST", body: { user_id: userId } }).then((r) => r.token),
+};

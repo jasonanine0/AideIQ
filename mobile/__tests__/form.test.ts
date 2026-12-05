@@ -1,0 +1,49 @@
+import { diff } from "../src/report/diff";
+import { normalizeTime, splitIso, stillNeeded, toIso } from "../src/report/questions";
+
+describe("normalizeTime", () => {
+  it.each([
+    ["14:30", "14:30"],
+    ["1430", "14:30"],
+    ["230", "02:30"],
+    ["2:30", "02:30"],
+    ["9:05", "09:05"],
+  ])("reads %s as %s", (raw, out) => expect(normalizeTime(raw)).toBe(out));
+
+  it.each(["25:00", "12:60", "abc", "1", "12345"])("rejects %s", (raw) => expect(normalizeTime(raw)).toBeNull());
+});
+
+describe("stillNeeded", () => {
+  const complete = {
+    incident_date: "2026-11-04",
+    incident_time: "14:30",
+    location: "Kitchen",
+    incident_type: "Injury",
+    description: "Slipped",
+    actions_taken: "First aid",
+    injury_occurred: false,
+    medical_attention: false,
+  };
+
+  it("is empty for a complete report", () => expect(stillNeeded(complete)).toEqual([]));
+
+  it("treats false as an answer, not a gap", () => expect(stillNeeded({ ...complete, medical_attention: false })).toEqual([]));
+
+  it("asks for injury details only when someone was hurt", () =>
+    expect(stillNeeded({ ...complete, injury_occurred: true })).toEqual(["injury_level", "injury_description"]));
+
+  it("treats an empty string as unanswered", () => expect(stillNeeded({ ...complete, location: "" })).toEqual(["location"]));
+});
+
+describe("guardian time", () => {
+  it("round trips a local date and time", () => expect(splitIso(toIso("2026-11-04", "15:10"))).toEqual({ date: "2026-11-04", time: "15:10" }));
+});
+
+describe("diff", () => {
+  it("sends only changed answers", () =>
+    expect(diff({ location: "Kitchen", called_911: false }, { location: "Hall", called_911: false })).toEqual({ location: "Hall" }));
+
+  it("sends null for a cleared answer", () => expect(diff({ location: "Kitchen" }, { location: "" })).toEqual({ location: null }));
+
+  it("sends nothing when nothing changed", () => expect(diff({ injury_occurred: true }, { injury_occurred: true })).toEqual({}));
+});

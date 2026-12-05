@@ -1,0 +1,54 @@
+// Mirrors the AideIQ API (aideiq-api/src/reports). Keep the two in step.
+
+export type Role = "staff" | "supervisor";
+export type ReportStatus = "draft" | "submitted" | "returned" | "approved";
+export type InjuryLevel = "none" | "minor" | "moderate" | "major";
+export type NoticeMethod = "phone" | "in_person";
+export type Warning = "guardian_notice_over_2_hours" | "guardian_not_yet_notified";
+
+export type ReportFields = Partial<{
+  incident_date: string; // YYYY-MM-DD, New Jersey local
+  incident_time: string; // HH:MM, 24 hour
+  discovered_date: string;
+  discovered_time: string;
+  location: string;
+  incident_type: string;
+  ddd_code: string;
+  description: string;
+  antecedent: string;
+  actions_taken: string;
+  injury_occurred: boolean;
+  injury_level: InjuryLevel;
+  injury_description: string;
+  medical_attention: boolean;
+  called_911: boolean;
+  guardian_notified_at: string; // ISO timestamp
+  guardian_notified_by: NoticeMethod;
+  law_enforcement_notified: boolean;
+  notifications: { who: string; at: string }[];
+  witnesses: string[];
+}>;
+
+export type FieldKey = keyof ReportFields;
+
+export type Report = {
+  id: string;
+  client_id: string;
+  created_by: string;
+  status: ReportStatus;
+  fields: ReportFields;
+  transcript: string | null;
+  return_reason: string | null;
+  suggested_level: string | null;
+  confirmed_level: string | null;
+  missing_fields: FieldKey[];
+  warnings: Warning[];
+  submitted_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type Me = { id: string; role: Role; display_name: string; residence_id: string };
+export type Client = { id: string; agency_client_id: string; initials: string };
+export type DemoUser = { id: string; display_name: string; role: Role };
+export type SubmitReceipt = { id: string; status: "submitted"; submitted_at: string };
