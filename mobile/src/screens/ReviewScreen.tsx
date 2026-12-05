@@ -48,6 +48,8 @@ export function ReviewScreen({ navigation, route }: NativeStackScreenProps<Super
   const [actionError, setActionError] = useState<string>();
   const [stillMissing, setStillMissing] = useState<FieldKey[]>([]);
   const [outcome, setOutcome] = useState<Outcome>();
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfError, setPdfError] = useState<string>();
   const scroll = useRef<ScrollViewInstance>(null);
 
   useEffect(() => {
@@ -136,6 +138,24 @@ export function ReviewScreen({ navigation, route }: NativeStackScreenProps<Super
     }
   };
 
+  const downloadPdf = async () => {
+    setPdfError(undefined);
+    setPdfBusy(true);
+    try {
+      await api.pdf(route.params.id);
+    } catch (e) {
+      if (!handleAuthError(e)) setPdfError(e instanceof ApiError ? e.message : "Couldn't make the PDF.");
+    } finally {
+      setPdfBusy(false);
+    }
+  };
+  const pdfButton = (
+    <View style={{ gap: space.sm }}>
+      <Button label="Download PDF" kind="secondary" onPress={downloadPdf} busy={pdfBusy} />
+      {pdfError ? <Text style={[type.hint, { color: color.danger }]}>{pdfError}</Text> : null}
+    </View>
+  );
+
   if (loadError) {
     return (
       <View style={{ flex: 1, padding: space.lg, backgroundColor: color.canvas }}>
@@ -157,7 +177,8 @@ export function ReviewScreen({ navigation, route }: NativeStackScreenProps<Super
               ? "The report is locked and can't be changed. " + LEVEL_HELP[outcome.level]
               : "It shows at the top of their reports with your note. You'll see it here again when they resend it."}
           </Text>
-          <Button label="Back to reports" onPress={() => navigation.goBack()} />
+          {outcome.kind === "approved" ? pdfButton : null}
+          <Button label="Back to reports" kind={outcome.kind === "approved" ? "quiet" : "primary"} onPress={() => navigation.goBack()} />
         </View>
       </View>
     );
@@ -180,9 +201,12 @@ export function ReviewScreen({ navigation, route }: NativeStackScreenProps<Super
           </Text>
 
           {report.status === "approved" ? (
-            <Notice tone="info" title={`Approved as level ${report.confirmed_level}`}>
-              {report.approved_at ? `Locked ${formatWhen(report.approved_at)}. It can't be changed.` : "Locked. It can't be changed."}
-            </Notice>
+            <>
+              <Notice tone="info" title={`Approved as level ${report.confirmed_level}`}>
+                {report.approved_at ? `Locked ${formatWhen(report.approved_at)}. It can't be changed.` : "Locked. It can't be changed."}
+              </Notice>
+              <View style={{ marginBottom: space.xl }}>{pdfButton}</View>
+            </>
           ) : null}
           {report.status === "returned" ? (
             <Notice tone="warning" title={`Sent back to ${header.staff}`}>

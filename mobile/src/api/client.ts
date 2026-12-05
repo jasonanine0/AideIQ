@@ -1,3 +1,4 @@
+import { downloadReportPdf } from "../report/pdf";
 import { uploadRecording } from "../report/recording";
 import type { Client, DemoUser, Level, Me, Report, ReportFields, StaffMember, SubmitReceipt } from "./types";
 
@@ -65,6 +66,7 @@ export function api(token: string) {
     submit: (id: string) => request<SubmitReceipt>(`/reports/${id}/submit`, { method: "POST", token }),
     record: (id: string, uri: string) => uploadRecording(token, id, uri),
     // Supervisor only.
+    pdf: (id: string) => downloadReportPdf(token, id),
     staff: () => request<{ staff: StaffMember[] }>("/staff", { token }).then((r) => r.staff),
     sendBack: (id: string, reason: string) => request<Report>(`/reports/${id}/return`, { method: "POST", token, body: { reason } }),
     approve: (id: string, level: Level) =>

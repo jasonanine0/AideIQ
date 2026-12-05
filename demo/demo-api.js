@@ -135,7 +135,7 @@
       return ok({ staff: USERS.filter(function (u) { return u.role === "staff"; }).map(function (u) { return { id: u.id, display_name: u.display_name }; }) });
     }
 
-    var m = /^\/reports(?:\/([^/?]+))?(?:\/(submit|return|approve))?(?:\?.*)?$/.exec(path);
+    var m = /^\/reports(?:\/([^/?]+))?(?:\/(submit|return|approve|pdf))?(?:\?.*)?$/.exec(path);
     if (!m) return fail(404, "not_found", "Not found");
     var id = m[1], action = m[2];
 
@@ -162,6 +162,7 @@
     var stamp = function () { rep.updated_at = new Date().toISOString(); persist(); };
 
     if (!action && method === "GET") return ok(present(rep));
+    if (action === "pdf") return fail(501, "not_in_demo", "PDF export runs on the real AideIQ server, so it isn't in this demo.");
     if (!action && method === "PATCH") {
       if (!canEdit(user, rep)) return fail(409, "not_editable", "Report is " + rep.status);
       var fields = (body && body.fields) || {};

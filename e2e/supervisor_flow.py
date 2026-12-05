@@ -28,7 +28,7 @@ call("POST", f"/reports/{r['id']}/submit", token=tok)
 
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
-    page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=2)
+    page = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, accept_downloads=True).new_page()
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
     page.on("pageerror", lambda e: errors.append(str(e)))
     def shot(name):
@@ -54,6 +54,12 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Approve").click()
     expect(page.get_by_role("heading", name="Approved as level B")).to_be_visible(timeout=10000)
     shot("r4_approved")
+    with page.expect_download() as dl:
+        page.get_by_role("button", name="Download PDF").click()
+    pdf = dl.value
+    assert pdf.suggested_filename.startswith("incident-DEMO-001-") and pdf.suggested_filename.endswith(".pdf"), pdf.suggested_filename
+    pdf.save_as(f"{OUT}/approved.pdf")
+    assert open(f"{OUT}/approved.pdf", "rb").read(5) == b"%PDF-", "download is not a PDF"
     page.get_by_role("button", name="Back to reports").click()
     expect(page.get_by_text("Waiting for you (2)")).to_be_visible(timeout=10000)
     expect(page.get_by_text("Recently approved")).to_be_visible()

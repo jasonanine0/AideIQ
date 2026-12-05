@@ -1,6 +1,6 @@
 # AideIQ API
 
-Backend for ReportRight, AideIQ's voice incident reporting: logins, roles, shift windows, encrypted reports, the audit log, and voice recording. PDF export and Microsoft sign in come next.
+Backend for ReportRight, AideIQ's voice incident reporting: logins, roles, shift windows, encrypted reports, the audit log, and voice recording. PDF export of approved reports is in. Microsoft sign in comes next.
 
 ## Run it locally
 
@@ -75,6 +75,7 @@ npm run typecheck
 | Every create, view, edit, submit, return and approve is logged | `audit_log`, append only by trigger |
 | Reports you may not see return 404, not 403, so their existence is never confirmed | `lockVisible` |
 | Logs never contain request bodies or report contents | `src/errors.ts` |
+| Only approved reports can be exported, and every export is in the audit log | `GET /reports/:id/pdf` |
 | Dev logins are refused when `NODE_ENV=production` | `src/config.ts` |
 
 ## Endpoints
@@ -93,6 +94,7 @@ npm run typecheck
 | POST | `/reports/:id/submit` | staff | send to supervisor |
 | POST | `/reports/:id/return` | supervisor | send back `{ reason }` |
 | POST | `/reports/:id/approve` | supervisor | lock it `{ confirmed_level }` |
+| GET | `/reports/:id/pdf` | supervisor | the approved report as a one page PDF (more pages if the account is long), named by agency client ID and date, never initials |
 | POST | `/dev/token` | dev mode only | token for a seeded user |
 
 ## Before real client data

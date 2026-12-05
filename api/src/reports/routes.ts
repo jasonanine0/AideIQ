@@ -8,6 +8,7 @@ import type { Db } from "../db/pool.js";
 import { HttpError, notFound } from "../errors.js";
 import { VoiceError, type VoiceService } from "../voice/azure.js";
 import { fillBlanks, toFields } from "../voice/extract.js";
+import { renderReportPdf } from "./pdf.js";
 import { INCIDENT_LEVELS, ReportFields, complianceWarnings, missingForApproval, missingForSubmit } from "./fields.js";
 
 type Status = "draft" | "submitted" | "returned" | "approved";
@@ -339,6 +340,54 @@ export function reportsRouter(db: Db, cipher: FieldCipher, voice: VoiceOptions =
       return rows[0]!;
     });
     res.json(present(row));
+  });
+
+  // The approved report as a PDF, for the agency's records and the state. Only approved
+  // reports, so what is exported is exactly what was signed off and can no longer change.
+  router.get("/:id/pdf", requireRole("supervisor"), async (req, res) => {
+    const user = req.user!;
+    const { row, names } = await inTx(async (tx) => {
+      const r = await lockVisible(tx, user, req.params.id as string);
+      if (r.status !== "approved") throw new HttpError(409, "not_approved", "Only approved reports can be exported");
+      const { rows } = await tx.query<{
+        agency: string; residence: string; initials: string; agency_client_id: string; staff: string; supervisor: string;
+      }>(
+        `SELECT a.name AS agency, h.name AS residence, c.initials, c.agency_client_id,
+                s.display_name AS staff, v.display_name AS supervisor
+           FROM reports r
+           JOIN agencies a ON a.id = r.agency_id
+           JOIN residences h ON h.id = r.residence_id
+           JOIN clients c ON c.id = r.client_id
+           JOIN users s ON s.id = r.created_by
+           JOIN users v ON v.id = r.approved_by
+          WHERE r.id = $1`,
+        [r.id],
+      );
+      await audit(tx, { ...who(req), action: "report.export", reportId: r.id });
+      return { row: r, names: rows[0]! };
+    });
+
+    const pdf = await renderReportPdf({
+      reportId: row.id,
+      agency: names.agency,
+      residence: names.residence,
+      client: { initials: names.initials, agencyClientId: names.agency_client_id },
+      staffName: names.staff,
+      supervisorName: names.supervisor,
+      level: row.confirmed_level ?? "",
+      fields: cipher.decryptJson<ReportFields>(row.fields_enc),
+      submittedAt: row.submitted_at,
+      approvedAt: row.approved_at!,
+    });
+    // Named by agency client ID and date only, never initials, since file names end up in places reports don't.
+    const day = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(row.approved_at!);
+    const safeId = names.agency_client_id.replace(/[^A-Za-z0-9_-]/g, "");
+    res.set({
+      "Content-Type": "application/pdf",
+      "Content-Disposition": `attachment; filename="incident-${safeId}-${day}.pdf"`,
+      "Cache-Control": "no-store",
+    });
+    res.send(pdf);
   });
 
   return router;

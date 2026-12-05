@@ -481,3 +481,69 @@ describe("voice recording", () => {
     expect(rows.map((r) => r.action)).toContain("report.record");
   });
 });
+
+describe("PDF export", () => {
+  async function approved(fields: object = { ...COMPLETE, ddd_code: "IN216", guardian_notified_at: "2026-11-04T20:00:00Z", guardian_notified_by: "phone" }) {
+    const reportId = await draft(fields);
+    await request(app).post(`/reports/${reportId}/submit`).set("Authorization", await as(w.staff)).expect(200);
+    await request(app).post(`/reports/${reportId}/approve`).set("Authorization", await as(w.supervisor)).send({ confirmed_level: "B" }).expect(200);
+    return reportId;
+  }
+  const pdfText = async (buf: Buffer) => {
+    const { PDFParse } = await import("pdf-parse");
+    const parser = new PDFParse({ data: new Uint8Array(buf) });
+    const out = await parser.getText();
+    await parser.destroy();
+    return out.text as string;
+  };
+  const getPdf = async (reportId: string, user = w.supervisor) =>
+    request(app).get(`/reports/${reportId}/pdf`).set("Authorization", await as(user)).buffer(true).parse((res, cb) => {
+      const chunks: Buffer[] = [];
+      res.on("data", (c: Buffer) => chunks.push(c));
+      res.on("end", () => cb(null, Buffer.concat(chunks)));
+    });
+
+  it("exports the approved report with everything the state asks for", async () => {
+    const reportId = await approved();
+    const res = await getPdf(reportId);
+    expect(res.status).toBe(200);
+    expect(res.headers["content-type"]).toBe("application/pdf");
+    expect(res.headers["content-disposition"]).toMatch(/^attachment; filename="incident-T-1-\d{4}-\d{2}-\d{2}\.pdf"$/);
+    expect(res.headers["cache-control"]).toBe("no-store");
+    const text = await pdfText(res.body);
+    for (const expected of ["Unusual Incident Report", "Test Agency", "House A", "A.A.", "ID T-1", "IN216", "Fall", "Living room",
+      "Demo client slipped", "Staff One", "Supervisor A", "By phone", "Page 1 of 1", "Confidential"]) {
+      expect(text).toContain(expected);
+    }
+    expect(text).toMatch(/LEVEL\s+B/);
+  });
+
+  it("keeps typed punctuation readable and runs long reports onto more pages", async () => {
+    const long = "She said “I’m fine” — then sat down. ".repeat(120).trim();
+    const reportId = await approved({ ...COMPLETE, description: long.slice(0, 5000), ddd_code: "IN216", guardian_notified_at: "2026-11-04T20:00:00Z", guardian_notified_by: "phone" });
+    const text = await pdfText((await getPdf(reportId)).body);
+    expect(text).toContain(`She said "I'm fine" - then sat down.`);
+    expect(text).toMatch(/Page 2 of \d/);
+  });
+
+  it("notes a late guardian call", async () => {
+    const reportId = await approved({ ...COMPLETE, ddd_code: "IN216", guardian_notified_at: "2026-11-04T23:00:00Z", guardian_notified_by: "phone" });
+    expect(await pdfText((await getPdf(reportId)).body)).toContain("more than 2 hours after the incident");
+  });
+
+  it("only exports approved reports", async () => {
+    const reportId = await submitted();
+    const res = await request(app).get(`/reports/${reportId}/pdf`).set("Authorization", await as(w.supervisor));
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe("not_approved");
+  });
+
+  it("is for supervisors in the same house only, and is audited", async () => {
+    const reportId = await approved();
+    expect((await request(app).get(`/reports/${reportId}/pdf`).set("Authorization", await as(w.staff))).status).toBe(403);
+    expect((await request(app).get(`/reports/${reportId}/pdf`).set("Authorization", await as(w.otherSupervisor))).status).toBe(404);
+    await getPdf(reportId);
+    const rows = await q<{ action: string }>("SELECT action FROM audit_log WHERE report_id = $1", [reportId]);
+    expect(rows.filter((r) => r.action === "report.export")).toHaveLength(1);
+  });
+});

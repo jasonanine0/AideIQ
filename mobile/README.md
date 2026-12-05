@@ -28,7 +28,7 @@ npm run typecheck # strict, unused code is an error
 | Incident report | Record what happened in your own words, and the answers fill in, each marked "From recording" until you change it. Or type them: when, what happened, what you did, injury, guardian. Saves automatically about a second after you stop typing, and again when you leave. Tapping Send lists any unanswered questions in plain words instead of sending. Warns when the guardian has not been told within 2 hours. |
 | Sent | Confirmation and a reference number. |
 | Reports to review (supervisor) | Reports waiting for review, oldest first, flagged for a missing or late guardian call, injuries and 911 calls. Then reports sent back and recent approvals. |
-| Review (supervisor) | Staff's answers read only, with the recording transcript if there is one. The supervisor enters the Circular #14 code, picks the level (the recording's suggestion is shown, never preselected), and records the guardian call if staff didn't. Approve locks it. Send back asks for a note that staff see at the top of the report. |
+| Review (supervisor) | Staff's answers read only, with the recording transcript if there is one. The supervisor enters the Circular #14 code, picks the level (the recording's suggestion is shown, never preselected), and records the guardian call if staff didn't. Approve locks it, and approved reports have Download PDF (share sheet on a phone, a normal download in a browser). Send back asks for a note that staff see at the top of the report. |
 
 ## How it behaves
 
@@ -43,8 +43,7 @@ npm run typecheck # strict, unused code is an error
 ## Not in this build yet
 
 1. Microsoft Entra sign in. Against a server not in dev mode, the sign in screen says so rather than showing a button that does nothing.
-2. PDF export of approved reports.
-3. Witnesses and the "who else was notified" list. The API accepts them; the form does not ask yet.
+2. Witnesses and the "who else was notified" list. The API accepts them; the form does not ask yet.
 
 ## Layout
 

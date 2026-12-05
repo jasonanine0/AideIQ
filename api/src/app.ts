@@ -26,7 +26,8 @@ export function createApp(
   app.disable("x-powered-by");
   app.use(helmet());
   // Only listed origins. The mobile app does not send an Origin header, so it is unaffected.
-  app.use(cors({ origin: origins, credentials: false }));
+  // Content-Disposition is exposed so a browser can name a downloaded PDF properly.
+  app.use(cors({ origin: origins, credentials: false, exposedHeaders: ["Content-Disposition"] }));
   app.use(express.json({ limit: "200kb" }));
 
   app.get("/health", async (_req, res) => {

@@ -8,7 +8,8 @@ export type AuditAction =
   | "report.record"
   | "report.submit"
   | "report.return"
-  | "report.approve";
+  | "report.approve"
+  | "report.export";
 
 // Pass the transaction client when the audit row must commit or roll back with the change itself.
 export async function audit(
