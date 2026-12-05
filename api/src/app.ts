@@ -1,10 +1,11 @@
 import cors from "cors";
+import { rateLimit } from "express-rate-limit";
 import express from "express";
 import helmet from "helmet";
 import { z } from "zod";
 import { authenticate, requireRole } from "./auth/middleware.js";
 import { issueDevToken, verifierFromConfig, type TokenVerifier } from "./auth/tokens.js";
-import type { Config } from "./config.js";
+import { oldKeys, type Config } from "./config.js";
 import { FieldCipher } from "./crypto.js";
 import type { Db } from "./db/pool.js";
 import { HttpError, errorHandler } from "./errors.js";
@@ -19,7 +20,7 @@ export function createApp(
   now?: () => Date,
 ) {
   const app = express();
-  const cipher = new FieldCipher(config.DATA_ENCRYPTION_KEY);
+  const cipher = new FieldCipher(config.DATA_ENCRYPTION_KEY, config.DATA_ENCRYPTION_KEY_ID, oldKeys(config));
   const origins = config.CORS_ORIGINS.split(",").map((o) => o.trim()).filter(Boolean);
 
   app.set("trust proxy", 1);
@@ -29,6 +30,11 @@ export function createApp(
   // Content-Disposition is exposed so a browser can name a downloaded PDF properly.
   app.use(cors({ origin: origins, credentials: false, exposedHeaders: ["Content-Disposition"] }));
   app.use(express.json({ limit: "200kb" }));
+
+  // Limits per IP address, so one bad script or a stuck phone can't flood the API.
+  // Tests pass RATE_LIMIT_PER_MINUTE high so they aren't throttled.
+  const tooMany = { error: { code: "rate_limited", message: "Too many requests. Wait a minute and try again." } };
+  app.use(rateLimit({ windowMs: 60_000, limit: config.RATE_LIMIT_PER_MINUTE, standardHeaders: "draft-8", legacyHeaders: false, message: tooMany }));
 
   app.get("/health", async (_req, res) => {
     await db.query("SELECT 1");
@@ -79,6 +85,19 @@ export function createApp(
     res.json({ staff: rows });
   });
 
+  // Each recording costs money on Azure, so it has its own tighter limit per signed in user.
+  app.use(
+    "/reports/:id/recording",
+    auth,
+    rateLimit({
+      windowMs: 60_000,
+      limit: config.RECORDINGS_PER_MINUTE,
+      keyGenerator: (req) => req.user!.id,
+      standardHeaders: "draft-8",
+      legacyHeaders: false,
+      message: { error: { code: "rate_limited", message: "That's a lot of recordings in a minute. Wait a moment and try again." } },
+    }),
+  );
   app.use("/reports", auth, reportsRouter(db, cipher, { service: voice, maxMb: config.MAX_RECORDING_MB, now }));
 
   app.use((_req, _res, next) => next(new HttpError(404, "not_found", "Not found")));

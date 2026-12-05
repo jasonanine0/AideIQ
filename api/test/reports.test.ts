@@ -19,6 +19,8 @@ const config: Config = loadConfig({
   DATA_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
   AUTH_MODE: "dev",
   DEV_JWT_SECRET: SECRET,
+  RATE_LIMIT_PER_MINUTE: "100000",
+  RECORDINGS_PER_MINUTE: "100000",
 });
 
 let db: Db;
@@ -516,6 +518,16 @@ describe("voice recording", () => {
     const reportId = await draft({});
     const res = await request(voiceApp(new StubVoice("x"))).post(`/reports/${reportId}/recording`).set("Authorization", await as(w.staff)).send({ fields: {} });
     expect(res.status).toBe(415);
+  });
+
+  it("limits recordings per person, since each one costs money", async () => {
+    const tight = createApp({ ...config, RECORDINGS_PER_MINUTE: 2 }, db, undefined, new StubVoice("It happened in the kitchen."), () => NOW);
+    const reportId = await draft({});
+    expect((await record(tight, reportId)).status).toBe(200);
+    expect((await record(tight, reportId)).status).toBe(200);
+    const third = await record(tight, reportId);
+    expect(third.status).toBe(429);
+    expect(third.body.error.code).toBe("rate_limited");
   });
 
   it("writes the recording to the audit log", async () => {

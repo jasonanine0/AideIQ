@@ -10,6 +10,10 @@ const Env = z
     // 32 byte key, base64. Encrypts report fields and transcripts before they reach Postgres.
     // Generate: node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
     DATA_ENCRYPTION_KEY: z.string().min(1),
+    // Which key that is, stored with every encrypted value. Change it when rotating.
+    DATA_ENCRYPTION_KEY_ID: z.string().regex(/^[a-z0-9]{1,16}$/).default("1"),
+    // Retired keys still needed to read older reports: "id:base64key,id:base64key".
+    DATA_ENCRYPTION_OLD_KEYS: z.string().optional(),
 
     // "entra" verifies Microsoft Entra ID tokens. "dev" issues local tokens for seeded demo users.
     AUTH_MODE: z.enum(["entra", "dev"]).default("entra"),
@@ -34,6 +38,9 @@ const Env = z
     AZURE_OPENAI_DEPLOYMENT: z.string().min(1).optional(),
 
     // Longest recording the API accepts, in megabytes. Ten minutes of phone audio is well under 10.
+    RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(300),
+    RECORDINGS_PER_MINUTE: z.coerce.number().int().min(1).default(6),
+
     MAX_RECORDING_MB: z.coerce.number().int().min(1).max(100).default(25),
   })
   .superRefine((env, ctx) => {
@@ -71,4 +78,17 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
     throw new Error(`Invalid configuration:\n  ${problems}`);
   }
   return parsed.data;
+}
+
+export function oldKeys(config: Config): Record<string, string> {
+  return Object.fromEntries(
+    (config.DATA_ENCRYPTION_OLD_KEYS ?? "")
+      .split(",")
+      .map((pair) => pair.trim())
+      .filter(Boolean)
+      .map((pair) => {
+        const at = pair.indexOf(":");
+        return [pair.slice(0, at), pair.slice(at + 1)];
+      }),
+  );
 }
