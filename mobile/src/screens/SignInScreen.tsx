@@ -3,8 +3,9 @@ import { Text, View, type TextInputInstance } from "react-native";
 import { ApiError, auth, devAuth } from "../api/client";
 import type { DemoUser } from "../api/types";
 import { useSession } from "../auth/session";
-import { color, radius, space, type } from "../theme";
-import { Button, Field, Input, List, Notice, Row, Screen } from "../ui";
+import { space, type } from "../theme";
+import { LogIn, ShieldCheck, UserRound } from "lucide-react-native";
+import { Button, Field, Input, List, Logo, Notice, Row, Screen } from "../ui";
 
 const REASONS = {
   idle: "You were signed out after 5 minutes without activity.",
@@ -48,11 +49,9 @@ export function SignInScreen({ reason }: { reason?: keyof typeof REASONS }) {
   return (
     <Screen>
       <View style={{ flexDirection: "row", alignItems: "center", gap: space.md, marginTop: space.xl, marginBottom: space.xxl }}>
-        <View style={{ width: 44, height: 44, borderRadius: radius.md, backgroundColor: color.brand, alignItems: "center", justifyContent: "center" }}>
-          <Text style={{ color: "#fff", fontSize: 22, fontWeight: "800" }}>A</Text>
-        </View>
+        <Logo size={44} />
         <View>
-          <Text style={{ fontSize: 22, fontWeight: "700", color: color.ink }}>AideIQ</Text>
+          <Text style={[type.title, { fontSize: 22, lineHeight: 28 }]}>AideIQ</Text>
           <Text style={type.hint}>Incident reporting</Text>
         </View>
       </View>
@@ -95,16 +94,20 @@ export function SignInScreen({ reason }: { reason?: keyof typeof REASONS }) {
             returnKeyType="go"
             onSubmitEditing={() => void submit()}
           />
-          <Button label={showPassword ? "Hide" : "Show"} kind="secondary" onPress={() => setShowPassword((v) => !v)} />
+          <Button label={showPassword ? "Hide" : "Show"} kind="secondary" compact onPress={() => setShowPassword((v) => !v)} />
         </View>
       </Field>
 
       <View style={{ marginTop: space.sm }}>
-        <Button label="Sign in" onPress={() => void submit()} busy={busy} />
+        <Button label="Sign in" icon={LogIn} onPress={() => void submit()} busy={busy} />
       </View>
       <Text style={[type.hint, { marginTop: space.lg, textAlign: "center" }]}>
         Forgot your password? Ask your supervisor to reset it.
       </Text>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginTop: space.md }}>
+        <ShieldCheck size={14} color="#737373" />
+        <Text style={type.small}>Reports are encrypted and every access is logged.</Text>
+      </View>
 
       {demo.length > 0 ? (
         <View style={{ marginTop: space.xxl }}>
@@ -117,8 +120,10 @@ export function SignInScreen({ reason }: { reason?: keyof typeof REASONS }) {
                 <Row
                   key={u.id}
                   last={i === all.length - 1}
+                  icon={u.role === "staff" ? UserRound : ShieldCheck}
                   title={u.display_name}
-                  detail={`${u.role === "staff" ? "Direct support professional" : "Supervisor"}  ·  ${u.email}`}
+                  detail={u.email!}
+                  meta={u.role === "staff" ? "DSP" : "Supervisor"}
                   onPress={() => {
                     setEmail(u.email!);
                     setPassword(DEMO_PASSWORD);

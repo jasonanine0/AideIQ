@@ -65,7 +65,7 @@ with sync_playwright() as p:
     shot("8_sent")
 
     page.get_by_role("button", name="Done").click()
-    expect(page.get_by_text("No drafts.")).to_be_visible()
+    expect(page.get_by_text("No drafts", exact=True)).to_be_visible()
     shot("9_reports_after")
 
     browser.close()

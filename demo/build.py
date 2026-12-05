@@ -4,9 +4,10 @@ dist, out = sys.argv[1], sys.argv[2]
 here = os.path.dirname(os.path.abspath(__file__))
 js_path = glob.glob(os.path.join(dist, "_expo/static/js/web/*.js"))[0]
 js = open(js_path, encoding="utf-8").read()
-for rel in set(re.findall(r'"(/assets/[^"]+\.png)"', js)):
+for rel in set(re.findall(r'"(/assets/[^"]+\.(?:png|ttf))"', js)):
+    kind = "font/ttf" if rel.endswith(".ttf") else "image/png"
     data = base64.b64encode(open(os.path.join(dist, rel.lstrip("/")), "rb").read()).decode()
-    js = js.replace(f'"{rel}"', f'"data:image/png;base64,{data}"')
+    js = js.replace(f'"{rel}"', f'"data:{kind};base64,{data}"')
 js = js.replace("</script", "<\\/script")
 shim = open(os.path.join(here, "demo-api.js"), encoding="utf-8").read()
 page = f"""<title>AideIQ Demo</title>

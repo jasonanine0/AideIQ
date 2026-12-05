@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { ApiError } from "../api/client";
 import { color, radius, space, touch, type } from "../theme";
+import { Mic, RotateCcw, Square } from "lucide-react-native";
 import { Button, Notice } from "../ui";
 import { MAX_RECORDING_MS, formatDuration } from "./duration";
 import { RECORDING_OPTIONS, type RecordingResult } from "./recording";
@@ -94,7 +95,7 @@ export function RecordPanel({ beforeSend, send, onResult, onAuthError, hasTransc
         <Text style={type.hint}>
           {left < 60_000 ? `Stops by itself in ${Math.ceil(left / 1000)} seconds.` : "Take your time. Tap Done when you've covered everything."}
         </Text>
-        <Button label="Done" onPress={stop} />
+        <Button label="Done" icon={Square} onPress={stop} />
       </View>
     );
   }
@@ -145,12 +146,13 @@ export function RecordPanel({ beforeSend, send, onResult, onAuthError, hasTransc
 
       <View style={{ gap: space.sm }}>
         {stage.kind === "failed" && stage.canRetry && stage.uri ? (
-          <Button label="Try again" onPress={() => void upload(stage.uri!)} />
+          <Button label="Try again" icon={RotateCcw} onPress={() => void upload(stage.uri!)} />
         ) : null}
         <Button
           label={stage.kind === "failed" && stage.canRetry ? "Record again" : hasTranscript || stage.kind === "done" ? "Record more" : "Record"}
           // Once answers are filled in, sending the report is the main action, not recording.
           kind={(stage.kind === "failed" && stage.canRetry) || stage.kind === "done" || hasTranscript ? "secondary" : "primary"}
+          icon={Mic}
           onPress={() => void start()}
         />
       </View>
@@ -172,9 +174,10 @@ function Level({ metering }: { metering?: number }) {
 const s = StyleSheet.create({
   card: {
     backgroundColor: color.surface,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: color.line,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: color.brandEdge,
+    boxShadow: "0 1px 3px rgba(0,0,0,0.05)",
     padding: space.lg,
     gap: space.md,
     marginBottom: space.xl,

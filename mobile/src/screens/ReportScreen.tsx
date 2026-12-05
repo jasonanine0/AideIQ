@@ -10,6 +10,7 @@ import { INCIDENT_TYPES, QUESTIONS, guardianWarning, localDate, splitIso, stillN
 import { RecordPanel } from "../report/RecordPanel";
 import type { RecordingResult } from "../report/recording";
 import { WhenInput } from "../report/WhenInput";
+import { Send, Clock, FileText, HandHelping, HeartPulse, Phone } from "lucide-react-native";
 import { diff } from "../report/diff";
 import { color, space, type } from "../theme";
 import { Button, Choice, Field, Input, Loading, Notice, Section } from "../ui";
@@ -194,7 +195,7 @@ export function ReportScreen({ navigation, route }: NativeStackScreenProps<Route
 
           {guardianWarning(report.warnings, "staff") ? <Notice tone="warning">{guardianWarning(report.warnings, "staff")!}</Notice> : null}
 
-          <Section title="When">
+          <Section title="When" icon={Clock}>
             <WhenInput
               dateLabel={QUESTIONS.incident_date}
               timeLabel={QUESTIONS.incident_time}
@@ -210,7 +211,7 @@ export function ReportScreen({ navigation, route }: NativeStackScreenProps<Route
             />
           </Section>
 
-          <Section title="What happened">
+          <Section title="What happened" icon={FileText}>
             <Field label={QUESTIONS.incident_type} recorded={recorded.has("incident_type")} quote={report.evidence?.incident_type} hint="Your supervisor picks the exact DDD code." needed={show("incident_type")}>
               <Choice
                 wrap
@@ -230,7 +231,7 @@ export function ReportScreen({ navigation, route }: NativeStackScreenProps<Route
             </Field>
           </Section>
 
-          <Section title="What you did">
+          <Section title="What you did" icon={HandHelping}>
             <Field label={QUESTIONS.actions_taken} recorded={recorded.has("actions_taken")} quote={report.evidence?.actions_taken} needed={show("actions_taken")}>
               <Input multiline value={fields.actions_taken ?? ""} onChangeText={(t) => update({ actions_taken: t })} maxLength={3000} />
             </Field>
@@ -242,7 +243,7 @@ export function ReportScreen({ navigation, route }: NativeStackScreenProps<Route
             </Field>
           </Section>
 
-          <Section title="Injury">
+          <Section title="Injury" icon={HeartPulse}>
             <Field label={QUESTIONS.injury_occurred} recorded={recorded.has("injury_occurred")} quote={report.evidence?.injury_occurred} needed={show("injury_occurred")}>
               <Choice options={YES_NO} value={fields.injury_occurred} onChange={(v) => update({ injury_occurred: v })} />
             </Field>
@@ -272,7 +273,7 @@ export function ReportScreen({ navigation, route }: NativeStackScreenProps<Route
             </Field>
           </Section>
 
-          <Section title="Guardian">
+          <Section title="Guardian" icon={Phone}>
             <Field label="Have you told the guardian?" hint="By phone or in person, within 2 hours of the incident.">
               <Choice
                 options={[
@@ -335,7 +336,7 @@ export function ReportScreen({ navigation, route }: NativeStackScreenProps<Route
             </Text>
           </View>
           {sendError ? <Text style={[type.hint, { color: color.danger }]}>{sendError}</Text> : null}
-          <Button label="Send to supervisor" onPress={send} busy={sending} />
+          <Button label="Send to supervisor" icon={Send} onPress={send} busy={sending} />
         </View>
       </View>
     </SafeAreaView>

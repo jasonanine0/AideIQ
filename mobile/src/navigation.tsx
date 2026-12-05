@@ -9,7 +9,7 @@ import { ReviewQueueScreen } from "./screens/ReviewQueueScreen";
 import { ReviewScreen } from "./screens/ReviewScreen";
 import { SentScreen } from "./screens/SentScreen";
 import { SignInScreen } from "./screens/SignInScreen";
-import { color } from "./theme";
+import { color, font } from "./theme";
 import { Loading } from "./ui";
 
 export type Routes = {
@@ -40,7 +40,13 @@ export function RootNavigator() {
   if (state.kind === "loading") return <Loading />;
   if (state.kind === "signed_out") return <SignInScreen reason={state.reason} />;
 
-  const headerOptions = { headerTintColor: color.brand, headerTitleStyle: { color: color.ink }, headerShadowVisible: false, headerBackTitle: "Back" };
+  const headerOptions = {
+    headerTintColor: color.ink,
+    headerTitleStyle: { color: color.ink, fontFamily: font.semibold, fontSize: 16 },
+    headerStyle: { backgroundColor: color.surface },
+    headerShadowVisible: true,
+    headerBackTitle: "Back",
+  };
 
   if (state.me.role === "supervisor") {
     return (

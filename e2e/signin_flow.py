@@ -26,7 +26,7 @@ with sync_playwright() as p:
     page.get_by_label("Password", exact=True).press("Enter")
     expect(page.get_by_text("New incident report")).to_be_visible(timeout=10000)
 
-    page.get_by_role("button", name="Change password").click()
+    page.get_by_role("button", name="Password", exact=True).click()
     page.get_by_label("Current password").fill("aideiq-demo-2026")
     page.get_by_label("New password", exact=True).fill("a brand new pass phrase")
     page.get_by_label("New password again").fill("a brand new pass phrase")

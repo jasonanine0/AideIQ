@@ -1,3 +1,12 @@
+import {
+  AlertCircle,
+  AlertTriangle,
+  CheckCircle2,
+  ChevronRight,
+  Info,
+  Mic,
+  type LucideIcon,
+} from "lucide-react-native";
 import { useState, type ReactNode, type Ref } from "react";
 import {
   ActivityIndicator,
@@ -11,7 +20,7 @@ import {
   type TextInputProps,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { color, radius, space, touch, type } from "../theme";
+import { color, font, radius, shadow, space, touch, type } from "../theme";
 
 export function Screen({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
   return (
@@ -39,12 +48,17 @@ export function Title({ children, sub }: { children: string; sub?: string }) {
   );
 }
 
-export function Section({ title, children }: { title: string; children: ReactNode }) {
+// A card with a heading. shadcn's Card: white, 1px border, rounded, a soft shadow.
+export function Section({ title, description, icon: Icon, children }: { title: string; description?: string; icon?: LucideIcon; children: ReactNode }) {
   return (
-    <View style={s.section}>
-      <Text style={[type.heading, { marginBottom: space.md }]} accessibilityRole="header">
-        {title}
-      </Text>
+    <View style={s.card}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm, marginBottom: description ? 2 : space.lg }}>
+        {Icon ? <Icon size={18} color={color.inkMuted} strokeWidth={2} /> : null}
+        <Text style={type.heading} accessibilityRole="header">
+          {title}
+        </Text>
+      </View>
+      {description ? <Text style={[type.hint, { marginBottom: space.lg }]}>{description}</Text> : null}
       {children}
     </View>
   );
@@ -53,32 +67,60 @@ export function Section({ title, children }: { title: string; children: ReactNod
 type ButtonProps = {
   label: string;
   onPress: () => void;
-  kind?: "primary" | "secondary" | "quiet";
+  kind?: "primary" | "secondary" | "quiet" | "danger";
+  icon?: LucideIcon;
   busy?: boolean;
   disabled?: boolean;
+  compact?: boolean;
 };
 
-export function Button({ label, onPress, kind = "primary", busy, disabled }: ButtonProps) {
+export function Button({ label, onPress, kind = "primary", icon: Icon, busy, disabled, compact }: ButtonProps) {
   const off = disabled || busy;
+  const ink = kind === "primary" || kind === "danger" ? "#fff" : kind === "quiet" ? color.brand : color.ink;
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={label}
       accessibilityState={{ disabled: !!off, busy: !!busy }}
       onPress={off ? undefined : onPress}
       style={({ pressed }) => [
         s.button,
-        kind === "primary" && { backgroundColor: pressed ? color.brandPressed : color.brand },
-        kind === "secondary" && [s.buttonSecondary, pressed && { backgroundColor: color.brandTint }],
-        kind === "quiet" && [s.buttonQuiet, pressed && { backgroundColor: color.canvas }],
+        compact && { paddingHorizontal: space.md },
+        kind === "primary" && [s.shadowed, { backgroundColor: pressed ? color.brandPressed : color.brand }],
+        kind === "danger" && [s.shadowed, { backgroundColor: pressed ? color.dangerInk : color.danger }],
+        kind === "secondary" && [s.buttonSecondary, pressed && { backgroundColor: color.muted }],
+        kind === "quiet" && pressed && { backgroundColor: color.muted },
         off && { opacity: 0.5 },
       ]}
     >
       {busy ? (
-        <ActivityIndicator color={kind === "primary" ? "#fff" : color.brand} />
+        <ActivityIndicator color={ink} />
       ) : (
-        <Text style={[s.buttonText, kind !== "primary" && { color: color.brand }]}>{label}</Text>
+        <>
+          {Icon ? <Icon size={18} color={ink} strokeWidth={2.2} /> : null}
+          <Text style={[s.buttonText, { color: ink }]}>{label}</Text>
+        </>
       )}
     </Pressable>
+  );
+}
+
+type BadgeTone = "neutral" | "brand" | "warning" | "danger" | "success";
+const BADGE: Record<BadgeTone, { bg: string; fg: string; edge: string }> = {
+  neutral: { bg: color.muted, fg: color.inkMuted, edge: color.line },
+  brand: { bg: color.brandTint, fg: color.brand, edge: color.brandEdge },
+  warning: { bg: color.warningTint, fg: color.warning, edge: color.warningEdge },
+  danger: { bg: color.dangerTint, fg: color.dangerInk, edge: color.dangerEdge },
+  success: { bg: color.successTint, fg: color.success, edge: color.successEdge },
+};
+
+export function Badge({ label, tone = "neutral", icon: Icon }: { label: string; tone?: BadgeTone; icon?: LucideIcon }) {
+  const p = BADGE[tone];
+  return (
+    <View style={[s.badge, { backgroundColor: p.bg, borderColor: p.edge }]}>
+      {Icon ? <Icon size={12} color={p.fg} strokeWidth={2.5} /> : null}
+      <Text style={[s.badgeText, { color: p.fg }]}>{label}</Text>
+    </View>
   );
 }
 
@@ -99,7 +141,7 @@ export function Field({ label, hint, error, needed, recorded, quote, children }:
     <View style={s.field}>
       <View style={s.labelRow}>
         <Text style={type.label}>{label}</Text>
-        {needed ? <Text style={s.needed}>Needed</Text> : recorded ? <Text style={s.recorded}>From recording</Text> : null}
+        {needed ? <Badge label="Needed" tone="warning" /> : recorded ? <Badge label="From recording" tone="brand" icon={Mic} /> : null}
       </View>
       {hint ? <Text style={[type.hint, { marginBottom: space.sm }]}>{hint}</Text> : null}
       {children}
@@ -132,7 +174,7 @@ export function Input(props: TextInputProps & { invalid?: boolean; ref?: Ref<Tex
       style={[
         s.input,
         multiline && s.inputMultiline,
-        focused && { borderColor: color.focus, borderWidth: 2, paddingHorizontal: space.md - 1 },
+        focused && s.inputFocused,
         invalid && { borderColor: color.danger },
         style,
       ]}
@@ -161,9 +203,9 @@ export function Choice<T extends string | boolean>({
             accessibilityRole="radio"
             accessibilityState={{ checked: on }}
             onPress={() => onChange(o.value)}
-            style={[s.choice, !wrap && { flex: 1 }, on && s.choiceOn]}
+            style={({ pressed }) => [s.choice, !wrap && { flex: 1 }, pressed && !on && { backgroundColor: color.muted }, on && s.choiceOn]}
           >
-            <Text style={[type.body, on && { color: color.brand, fontWeight: "600" }]}>{o.label}</Text>
+            <Text style={[s.choiceText, on && { color: color.brand, fontFamily: font.semibold }]}>{o.label}</Text>
           </Pressable>
         );
       })}
@@ -171,40 +213,63 @@ export function Choice<T extends string | boolean>({
   );
 }
 
-export function Notice({ tone, title, children }: { tone: "warning" | "danger" | "info"; title?: string; children: ReactNode }) {
-  const palette = {
-    warning: { bg: color.warningTint, fg: color.warning, edge: "#E9C77F" },
-    danger: { bg: color.dangerTint, fg: color.danger, edge: "#F1B4AE" },
-    info: { bg: color.brandTint, fg: color.brand, edge: "#B9D9D6" },
+// shadcn's Alert: an icon, a title, a short line. Tinted only enough to be noticed.
+export function Notice({ tone, title, children }: { tone: "warning" | "danger" | "info" | "success"; title?: string; children: ReactNode }) {
+  const p = {
+    warning: { bg: color.warningTint, fg: color.warning, edge: color.warningEdge, Icon: AlertTriangle },
+    danger: { bg: color.dangerTint, fg: color.dangerInk, edge: color.dangerEdge, Icon: AlertCircle },
+    info: { bg: color.brandTint, fg: color.brand, edge: color.brandEdge, Icon: Info },
+    success: { bg: color.successTint, fg: color.success, edge: color.successEdge, Icon: CheckCircle2 },
   }[tone];
   return (
-    <View
-      style={[s.notice, { backgroundColor: palette.bg, borderColor: palette.edge }]}
-      accessibilityRole={tone === "info" ? "text" : "alert"}
-    >
-      {title ? <Text style={[type.label, { color: palette.fg, marginBottom: space.xs }]}>{title}</Text> : null}
-      {typeof children === "string" ? <Text style={[type.body, { color: color.ink }]}>{children}</Text> : children}
+    <View style={[s.notice, { backgroundColor: p.bg, borderColor: p.edge }]} accessibilityRole={tone === "info" || tone === "success" ? "text" : "alert"}>
+      <p.Icon size={18} color={p.fg} strokeWidth={2.2} style={{ marginTop: 2 }} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        {title ? <Text style={[type.label, { color: p.fg, fontFamily: font.semibold, marginBottom: 2 }]}>{title}</Text> : null}
+        {typeof children === "string" ? <Text style={[type.hint, { color: color.ink }]}>{children}</Text> : children}
+      </View>
     </View>
   );
 }
 
-export function Row({ title, detail, meta, onPress, last }: { title: string; detail?: string; meta?: string; onPress: () => void; last?: boolean }) {
+type RowProps = {
+  title: string;
+  detail?: string;
+  meta?: string;
+  badges?: ReactNode;
+  icon?: LucideIcon;
+  onPress: () => void;
+  last?: boolean;
+};
+
+export function Row({ title, detail, meta, badges, icon: Icon, onPress, last }: RowProps) {
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={[title, detail, meta].filter(Boolean).join(", ")}
       onPress={onPress}
       style={({ pressed }) => [s.row, last && { borderBottomWidth: 0 }, pressed && { backgroundColor: color.canvas }]}
     >
-      <View style={{ flex: 1 }}>
-        <Text style={type.label}>{title}</Text>
+      {Icon ? (
+        <View style={s.rowIcon}>
+          <Icon size={18} color={color.inkMuted} strokeWidth={2} />
+        </View>
+      ) : null}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+          <Text style={[type.label, { fontFamily: font.semibold, flexShrink: 1 }]} numberOfLines={1}>
+            {title}
+          </Text>
+          {meta ? <Text style={[type.small, { marginLeft: "auto" }]}>{meta}</Text> : null}
+        </View>
         {detail ? (
           <Text style={[type.hint, { marginTop: 2 }]} numberOfLines={2}>
             {detail}
           </Text>
         ) : null}
+        {badges ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: space.sm }}>{badges}</View> : null}
       </View>
-      {meta ? <Text style={type.small}>{meta}</Text> : null}
-      <Text style={s.chevron}>›</Text>
+      <ChevronRight size={18} color={color.inkFaint} />
     </Pressable>
   );
 }
@@ -212,7 +277,7 @@ export function Row({ title, detail, meta, onPress, last }: { title: string; det
 // A read only answer: the question, then what was said. Empty answers say so plainly.
 export function Detail({ label, value, quote, last }: { label: string; value?: string; quote?: string; last?: boolean }) {
   return (
-    <View style={[s.detail, last && { borderBottomWidth: 0, paddingBottom: 0 }]}>
+    <View style={[s.detail, last && { borderBottomWidth: 0, paddingBottom: 0, marginBottom: 0 }]}>
       <Text style={type.small}>{label}</Text>
       <Text style={[type.body, { marginTop: 2 }, !value && { color: color.inkFaint }]}>{value || "Not answered"}</Text>
       {value && quote ? <Text style={s.quote}>From the recording: &ldquo;{quote}&rdquo;</Text> : null}
@@ -220,9 +285,59 @@ export function Detail({ label, value, quote, last }: { label: string; value?: s
   );
 }
 
-// A bordered white card holding tappable rows.
+// A card holding tappable rows.
 export function List({ children }: { children: ReactNode }) {
   return <View style={s.list}>{children}</View>;
+}
+
+// A small figure with a label, for counts at the top of a screen.
+export function Stat({ label, value, tone = "neutral" }: { label: string; value: number | string; tone?: BadgeTone }) {
+  const fg = tone === "neutral" ? color.ink : BADGE[tone].fg;
+  return (
+    <View style={s.stat}>
+      <Text style={[s.statValue, { color: fg }]}>{value}</Text>
+      <Text style={type.small} numberOfLines={1}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+// The AideIQ mark: a teal tile with a check, used on sign in and in headers.
+export function Logo({ size = 40 }: { size?: number }) {
+  return (
+    <View style={{ width: size, height: size, borderRadius: size * 0.26, backgroundColor: color.brand, alignItems: "center", justifyContent: "center" }}>
+      <CheckCircle2 size={size * 0.55} color="#fff" strokeWidth={2.4} />
+    </View>
+  );
+}
+
+// The top of a home screen: who is signed in, and the screen's name.
+export function AppHeader({ title, name, role }: { title: string; name: string; role: string }) {
+  const initials = name
+    .split(/\s+/)
+    .map((w) => w[0])
+    .filter(Boolean)
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+  return (
+    <View style={{ marginBottom: space.xl }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: space.md, marginBottom: space.xl }}>
+        <Logo size={32} />
+        <Text style={[type.heading, { flex: 1 }]}>AideIQ</Text>
+        <View style={s.avatar} accessibilityLabel={`Signed in as ${name}`}>
+          <Text style={{ fontFamily: font.semibold, fontSize: 13, color: color.brand }}>{initials}</Text>
+        </View>
+      </View>
+      <Text style={type.title} accessibilityRole="header">
+        {title}
+      </Text>
+      <Text style={[type.hint, { marginTop: space.xs }]}>
+        {name}  ·  {role}
+      </Text>
+    </View>
+  );
 }
 
 export function Loading() {
@@ -238,100 +353,112 @@ const s = StyleSheet.create({
   scroll: { paddingVertical: space.xl, paddingHorizontal: space.lg },
   column: { width: "100%", maxWidth: 560, alignSelf: "center" },
   footer: {
-    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopWidth: 1,
     borderTopColor: color.line,
     backgroundColor: color.surface,
     paddingHorizontal: space.lg,
     paddingVertical: space.md,
     gap: space.sm,
   },
-  section: {
+  shadowed: shadow,
+  card: {
     backgroundColor: color.surface,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.lg,
+    borderWidth: 1,
     borderColor: color.line,
-    padding: space.lg,
+    padding: space.xl - 4,
     marginBottom: space.lg,
+    ...shadow,
   },
   button: {
     minHeight: touch,
     borderRadius: radius.md,
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    gap: space.sm,
     paddingHorizontal: space.lg,
   },
-  buttonSecondary: { borderWidth: 1.5, borderColor: color.brand, backgroundColor: color.surface },
-  buttonQuiet: { backgroundColor: "transparent" },
-  buttonText: { fontSize: 17, fontWeight: "600", color: "#fff" },
-  field: { marginBottom: space.lg },
-  labelRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm, marginBottom: space.xs },
-  recorded: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: color.brand,
-    backgroundColor: color.brandTint,
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: 4,
-    overflow: "hidden",
+  buttonSecondary: { borderWidth: 1, borderColor: color.lineStrong, backgroundColor: color.surface, ...shadow },
+  buttonText: { fontFamily: font.semibold, fontSize: 16, letterSpacing: -0.1 },
+  badge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    borderWidth: 1,
+    borderRadius: radius.pill,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    alignSelf: "flex-start",
   },
-  needed: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: color.warning,
-    backgroundColor: color.warningTint,
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: 4,
-    overflow: "hidden",
-  },
-  error: { ...type.hint, color: color.danger, marginTop: space.xs },
+  badgeText: { fontFamily: font.semibold, fontSize: 12, lineHeight: 16 },
+  field: { marginBottom: space.xl - 4 },
+  labelRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm, marginBottom: space.sm },
+  error: { ...type.hint, color: color.dangerInk, marginTop: space.xs },
   input: {
     minHeight: touch,
     borderWidth: 1,
-    borderColor: color.line,
-    borderRadius: radius.sm,
+    borderColor: color.lineStrong,
+    borderRadius: radius.md,
     paddingHorizontal: space.md,
-    fontSize: 17,
+    fontFamily: font.regular,
+    fontSize: 16,
     color: color.ink,
     backgroundColor: color.surface,
   },
+  // A 3px soft ring, like shadcn's focus-visible ring, without changing the box size.
+  inputFocused: { borderColor: color.focus, boxShadow: "0 0 0 3px rgba(11, 110, 105, 0.18)" },
   inputMultiline: { minHeight: 120, paddingTop: space.md, paddingBottom: space.md, textAlignVertical: "top" },
   choiceRow: { flexDirection: "row", gap: space.sm },
   choice: {
-    minHeight: 48,
+    minHeight: touch,
     paddingHorizontal: space.lg,
-    borderRadius: radius.sm,
+    borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: color.line,
+    borderColor: color.lineStrong,
     backgroundColor: color.surface,
     alignItems: "center",
     justifyContent: "center",
   },
-  choiceOn: { borderColor: color.brand, borderWidth: 2, backgroundColor: color.brandTint },
-  notice: { borderWidth: 1, borderRadius: radius.md, padding: space.md, marginBottom: space.lg },
-  quote: { ...type.small, color: color.brand, marginTop: space.xs, fontStyle: "italic" },
+  choiceOn: { borderColor: color.brand, backgroundColor: color.brandTint, boxShadow: "0 0 0 1px #0B6E69" },
+  choiceText: { fontFamily: font.medium, fontSize: 15, color: color.ink },
+  notice: { flexDirection: "row", gap: space.md, borderWidth: 1, borderRadius: radius.md, padding: space.md, marginBottom: space.lg },
+  quote: { ...type.small, fontFamily: font.regular, color: color.brand, marginTop: space.sm, fontStyle: "italic" },
   detail: {
     paddingBottom: space.md,
     marginBottom: space.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: color.line,
+    borderBottomWidth: 1,
+    borderBottomColor: color.muted,
   },
   row: {
     flexDirection: "row",
     alignItems: "center",
     gap: space.md,
-    paddingVertical: space.md,
-    minHeight: touch + 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: color.line,
+    paddingVertical: space.md + 2,
+    minHeight: touch + 12,
+    borderBottomWidth: 1,
+    borderBottomColor: color.muted,
   },
+  rowIcon: { width: 36, height: 36, borderRadius: radius.sm, backgroundColor: color.muted, alignItems: "center", justifyContent: "center" },
   list: {
     backgroundColor: color.surface,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.lg,
+    borderWidth: 1,
     borderColor: color.line,
     paddingHorizontal: space.lg,
+    marginBottom: space.lg,
+    ...shadow,
   },
-  chevron: { fontSize: 24, color: color.inkFaint, marginLeft: space.xs },
+  stat: {
+    flex: 1,
+    minWidth: 0,
+    backgroundColor: color.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: color.line,
+    padding: space.md,
+    ...shadow,
+  },
+  statValue: { fontFamily: font.bold, fontSize: 26, lineHeight: 32, letterSpacing: -0.5 },
+  avatar: { width: 34, height: 34, borderRadius: 17, backgroundColor: color.brandTint, borderWidth: 1, borderColor: color.brandEdge, alignItems: "center", justifyContent: "center" },
 });

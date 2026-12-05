@@ -6,6 +6,7 @@ import type { Client } from "../api/types";
 import { useSignedIn } from "../auth/session";
 import type { Routes } from "../navigation";
 import { type } from "../theme";
+import { UserRound } from "lucide-react-native";
 import { List, Loading, Notice, Row, Screen, Title } from "../ui";
 
 export function NewReportScreen({ navigation }: NativeStackScreenProps<Routes, "NewReport">) {
@@ -32,6 +33,7 @@ export function NewReportScreen({ navigation }: NativeStackScreenProps<Routes, "
           <Row
             key={c.id}
             last={i === clients.length - 1}
+            icon={UserRound}
             title={c.initials}
             detail={`ID ${c.agency_client_id}`}
             meta={creating === c.id ? "Starting…" : undefined}

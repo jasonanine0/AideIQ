@@ -3,6 +3,7 @@ import { Text, View } from "react-native";
 import type { Routes } from "../navigation";
 import { formatWhen } from "../report/questions";
 import { color, space, type } from "../theme";
+import { CheckCircle2 } from "lucide-react-native";
 import { Button, Screen } from "../ui";
 
 export function SentScreen({ navigation, route }: NativeStackScreenProps<Routes, "Sent">) {
@@ -12,17 +13,17 @@ export function SentScreen({ navigation, route }: NativeStackScreenProps<Routes,
       <View style={{ paddingTop: space.xxl }}>
         <View
           style={{
-            width: 48,
-            height: 48,
-            borderRadius: 24,
-            backgroundColor: color.brandTint,
+            width: 56,
+            height: 56,
+            borderRadius: 28,
+            backgroundColor: color.successTint,
             alignItems: "center",
             justifyContent: "center",
             marginBottom: space.xl,
           }}
           accessible={false}
         >
-          <Text style={{ fontSize: 24, color: color.brand, fontWeight: "700" }}>✓</Text>
+          <CheckCircle2 size={28} color={color.success} strokeWidth={2.2} />
         </View>
         <Text style={type.title} accessibilityRole="header">
           Sent to your supervisor

@@ -9,7 +9,8 @@ import { useSignedIn } from "../auth/session";
 import type { SupervisorRoutes } from "../navigation";
 import { formatWhen } from "../report/questions";
 import { color, space, type } from "../theme";
-import { Button, Notice, Row, Section, Title } from "../ui";
+import { ClipboardCheck, ClipboardList, KeyRound, LogOut, Undo2 } from "lucide-react-native";
+import { AppHeader, Badge, Button, List, Notice, Row, Stat } from "../ui";
 
 const RECENT_APPROVED = 10;
 
@@ -48,14 +49,18 @@ export function ReviewQueueScreen({ navigation }: NativeStackScreenProps<Supervi
 
   const title = (r: Report) => `${clients.get(r.client_id)?.initials ?? "Client"}: ${r.fields.incident_type ?? "Type not set"}`;
   const from = (r: Report) => staff.get(r.created_by) ?? "Staff";
-  const flags = (r: Report) => {
-    const out: string[] = [];
-    if (r.warnings.includes("guardian_not_yet_notified")) out.push("Guardian not told");
-    else if (r.warnings.includes("guardian_notice_over_2_hours")) out.push("Guardian told late");
-    if (r.fields.injury_occurred) out.push(`Injury${r.fields.injury_level ? `, ${r.fields.injury_level}` : ""}`);
-    if (r.fields.called_911) out.push("911 called");
-    return out;
-  };
+  const flags = (r: Report) => (
+    <>
+      {r.warnings.includes("guardian_not_yet_notified") ? (
+        <Badge label="Guardian not told" tone="danger" />
+      ) : r.warnings.includes("guardian_notice_over_2_hours") ? (
+        <Badge label="Guardian told late" tone="warning" />
+      ) : null}
+      {r.fields.injury_occurred ? <Badge label={`Injury${r.fields.injury_level ? `, ${r.fields.injury_level}` : ""}`} tone="warning" /> : null}
+      {r.fields.called_911 ? <Badge label="911 called" tone="danger" /> : null}
+      {r.suggested_level ? <Badge label={`Suggested ${r.suggested_level}`} tone="brand" /> : null}
+    </>
+  );
   const open = (r: Report) => navigation.navigate("Review", { id: r.id });
 
   return (
@@ -74,61 +79,93 @@ export function ReviewQueueScreen({ navigation }: NativeStackScreenProps<Supervi
         }
       >
         <View style={{ width: "100%", maxWidth: 560, alignSelf: "center" }}>
-          <Title sub={`Signed in as ${me.display_name}`}>Reports to review</Title>
+          <AppHeader title="Reports to review" name={me.display_name} role="Supervisor" />
 
           {error ? <Notice tone="danger">{error}</Notice> : null}
 
           {reports ? (
-            <Section title={`Waiting for you (${waiting.length})`}>
+            <View style={{ flexDirection: "row", gap: space.sm, marginBottom: space.xl }}>
+              <Stat label="Waiting" value={waiting.length} tone={waiting.length ? "brand" : "neutral"} />
+              <Stat label="Sent back" value={sentBack.length} />
+              <Stat label="Approved" value={(reports ?? []).filter((r) => r.status === "approved").length} />
+            </View>
+          ) : null}
+
+          {reports ? (
+            <>
+              <Text style={[type.heading, { marginBottom: space.md }]}>Waiting for you ({waiting.length})</Text>
               {waiting.length === 0 ? (
-                <Text style={type.hint}>Nothing to review. New reports show here as soon as staff send them.</Text>
+                <View style={{ alignItems: "center", paddingVertical: space.xl, marginBottom: space.lg }}>
+                  <ClipboardCheck size={28} color={color.inkFaint} />
+                  <Text style={[type.label, { marginTop: space.sm }]}>Nothing to review</Text>
+                  <Text style={[type.hint, { textAlign: "center", marginTop: 2 }]}>New reports show here as soon as staff send them.</Text>
+                </View>
               ) : (
-                waiting.map((r, i) => (
-                  <Row
-                    key={r.id}
-                    last={i === waiting.length - 1}
-                    title={title(r)}
-                    detail={[`From ${from(r)}`, ...flags(r)].join("  ·  ")}
-                    meta={r.submitted_at ? formatWhen(r.submitted_at) : undefined}
-                    onPress={() => open(r)}
-                  />
-                ))
+                <List>
+                  {waiting.map((r, i) => (
+                    <Row
+                      key={r.id}
+                      icon={ClipboardList}
+                      last={i === waiting.length - 1}
+                      title={title(r)}
+                      detail={`From ${from(r)}`}
+                      meta={r.submitted_at ? formatWhen(r.submitted_at) : undefined}
+                      badges={flags(r)}
+                      onPress={() => open(r)}
+                    />
+                  ))}
+                </List>
               )}
-            </Section>
+            </>
           ) : null}
 
           {sentBack.length > 0 ? (
-            <Section title={`Sent back, waiting on staff (${sentBack.length})`}>
-              {sentBack.map((r, i) => (
-                <Row
-                  key={r.id}
-                  last={i === sentBack.length - 1}
-                  title={title(r)}
-                  detail={`${from(r)}  ·  ${r.return_reason ?? ""}`}
-                  meta={formatWhen(r.updated_at)}
-                  onPress={() => open(r)}
-                />
-              ))}
-            </Section>
+            <>
+              <Text style={[type.heading, { marginBottom: space.md }]}>Sent back, waiting on staff ({sentBack.length})</Text>
+              <List>
+                {sentBack.map((r, i) => (
+                  <Row
+                    key={r.id}
+                    icon={Undo2}
+                    last={i === sentBack.length - 1}
+                    title={title(r)}
+                    detail={`${from(r)}  ·  ${r.return_reason ?? ""}`}
+                    meta={formatWhen(r.updated_at)}
+                    onPress={() => open(r)}
+                  />
+                ))}
+              </List>
+            </>
           ) : null}
 
           {approved.length > 0 ? (
-            <Section title="Recently approved">
-              {approved.map((r, i) => (
-                <Row
-                  key={r.id}
-                  last={i === approved.length - 1}
-                  title={title(r)}
-                  detail={`Level ${r.confirmed_level}  ·  ${from(r)}`}
-                  meta={r.approved_at ? formatWhen(r.approved_at) : undefined}
-                  onPress={() => open(r)}
-                />
-              ))}
-            </Section>
+            <>
+              <Text style={[type.heading, { marginBottom: space.md }]}>Recently approved</Text>
+              <List>
+                {approved.map((r, i) => (
+                  <Row
+                    key={r.id}
+                    icon={ClipboardCheck}
+                    last={i === approved.length - 1}
+                    title={title(r)}
+                    detail={from(r)}
+                    meta={r.approved_at ? formatWhen(r.approved_at) : undefined}
+                    badges={<Badge label={`Level ${r.confirmed_level}`} tone="success" />}
+                    onPress={() => open(r)}
+                  />
+                ))}
+              </List>
+            </>
           ) : null}
 
-          <Button kind="quiet" label="Change password" onPress={() => navigation.navigate("Password")} />
-          <Button kind="quiet" label="Sign out" onPress={() => void signOut()} />
+          <View style={{ flexDirection: "row", gap: space.sm, marginTop: space.sm }}>
+            <View style={{ flex: 1 }}>
+              <Button kind="quiet" icon={KeyRound} label="Password" onPress={() => navigation.navigate("Password")} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Button kind="quiet" icon={LogOut} label="Sign out" onPress={() => void signOut()} />
+            </View>
+          </View>
         </View>
       </ScrollView>
     </SafeAreaView>

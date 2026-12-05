@@ -31,6 +31,10 @@ npm run typecheck # strict, unused code is an error
 | Reports to review (supervisor) | Reports waiting for review, oldest first, flagged for a missing or late guardian call, injuries and 911 calls. Then reports sent back and recent approvals. |
 | Review (supervisor) | Staff's answers read only, with the recording transcript if there is one. The supervisor enters the Circular #14 code, picks the level (the recording's suggestion is shown, never preselected), and records the guardian call if staff didn't. Approve locks it, and approved reports have Download PDF (share sheet on a phone, a normal download in a browser). Send back asks for a note that staff see at the top of the report. |
 
+## Design
+
+The look follows shadcn/ui as ported to React Native by [react-native-reusables](https://github.com/founded-labs/react-native-reusables): neutral greys, 1px borders, rounded cards with a soft shadow, a focus ring on inputs, and status badges. Icons are [lucide](https://github.com/lucide-icons/lucide) and the font is Inter. The styles live in `src/theme.ts` and `src/ui/` rather than pulling in Tailwind, which keeps the app's dependencies small. AideIQ's teal is the one brand colour, and buttons stay 48px tall for tired thumbs on night shifts.
+
 ## How it behaves
 
 1. Signs out after 5 minutes with no touches or key presses, including time in the background.

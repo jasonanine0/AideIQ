@@ -8,6 +8,7 @@ import { useSignedIn } from "../auth/session";
 import type { SupervisorRoutes } from "../navigation";
 import { QUESTIONS, guardianWarning, formatWhen, localDate, toIso } from "../report/questions";
 import { WhenInput } from "../report/WhenInput";
+import { Check, ClipboardCheck, FileDown, FileText, HeartPulse, MapPin, Phone, Undo2 } from "lucide-react-native";
 import { color, space, type } from "../theme";
 import { Button, Choice, Detail, Field, Input, Loading, Notice, Section } from "../ui";
 
@@ -151,7 +152,7 @@ export function ReviewScreen({ navigation, route }: NativeStackScreenProps<Super
   };
   const pdfButton = (
     <View style={{ gap: space.sm }}>
-      <Button label="Download PDF" kind="secondary" onPress={downloadPdf} busy={pdfBusy} />
+      <Button label="Download PDF" icon={FileDown} kind="secondary" onPress={downloadPdf} busy={pdfBusy} />
       {pdfError ? <Text style={[type.hint, { color: color.danger }]}>{pdfError}</Text> : null}
     </View>
   );
@@ -229,12 +230,12 @@ export function ReviewScreen({ navigation, route }: NativeStackScreenProps<Super
 
           {guardianWarning(report.warnings, "supervisor") ? <Notice tone="warning">{guardianWarning(report.warnings, "supervisor")!}</Notice> : null}
 
-          <Section title="When and where">
+          <Section title="When and where" icon={MapPin}>
             <Detail label="When it happened" value={when(f.incident_date, f.incident_time)} />
             <Detail label="Where" value={f.location} quote={ev.location} last />
           </Section>
 
-          <Section title="What happened">
+          <Section title="What happened" icon={FileText}>
             <Detail label="Staff's account" value={f.description} quote={ev.description} />
             <Detail label="Just before" value={f.antecedent} quote={ev.antecedent} />
             <Detail label="What staff did" value={f.actions_taken} quote={ev.actions_taken} />
@@ -242,7 +243,7 @@ export function ReviewScreen({ navigation, route }: NativeStackScreenProps<Super
             <Detail label="Police contacted" value={yesNo(f.law_enforcement_notified)} quote={ev.law_enforcement_notified} last />
           </Section>
 
-          <Section title="Injury">
+          <Section title="Injury" icon={HeartPulse}>
             <Detail label="Anyone hurt" value={yesNo(f.injury_occurred)} quote={ev.injury_occurred} />
             {f.injury_occurred ? (
               <>
@@ -264,7 +265,7 @@ export function ReviewScreen({ navigation, route }: NativeStackScreenProps<Super
             </View>
           ) : null}
 
-          <Section title="Guardian">
+          <Section title="Guardian" icon={Phone}>
             {guardianRecorded || !reviewing ? (
               <Detail
                 label="Told"
@@ -311,7 +312,7 @@ export function ReviewScreen({ navigation, route }: NativeStackScreenProps<Super
           </Section>
 
           {reviewing ? (
-            <Section title="Your review">
+            <Section title="Your review" icon={ClipboardCheck}>
               <Field
                 label={QUESTIONS.ddd_code}
                 hint={`Staff picked "${f.incident_type ?? "no type"}". Use the matching Circular #14 code.`}
@@ -347,14 +348,14 @@ export function ReviewScreen({ navigation, route }: NativeStackScreenProps<Super
               </Field>
             </Section>
           ) : (
-            <Section title="Review">
+            <Section title="Review" icon={ClipboardCheck}>
               <Detail label="DDD code" value={f.ddd_code} />
               <Detail label="Level" value={report.confirmed_level ?? undefined} last />
             </Section>
           )}
 
           {reviewing && sendingBack ? (
-            <Section title="Send back to staff">
+            <Section title="Send back to staff" icon={Undo2}>
               <Field label="What needs fixing?" hint={`${header.staff} sees this at the top of the report.`}>
                 <Input
                   multiline
@@ -381,8 +382,8 @@ export function ReviewScreen({ navigation, route }: NativeStackScreenProps<Super
               </>
             ) : (
               <>
-                <Button label="Approve" onPress={approve} busy={busy === "approve"} disabled={!!busy} />
-                <Button label="Send back" kind="secondary" onPress={() => { setSendingBack(true); setActionError(undefined); }} disabled={!!busy} />
+                <Button label="Approve" icon={Check} onPress={approve} busy={busy === "approve"} disabled={!!busy} />
+                <Button label="Send back" icon={Undo2} kind="secondary" onPress={() => { setSendingBack(true); setActionError(undefined); }} disabled={!!busy} />
               </>
             )}
           </View>
