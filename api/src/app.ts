@@ -2,7 +2,7 @@ import cors from "cors";
 import express from "express";
 import helmet from "helmet";
 import { z } from "zod";
-import { authenticate } from "./auth/middleware.js";
+import { authenticate, requireRole } from "./auth/middleware.js";
 import { issueDevToken, verifierFromConfig, type TokenVerifier } from "./auth/tokens.js";
 import type { Config } from "./config.js";
 import { FieldCipher } from "./crypto.js";
@@ -67,6 +67,15 @@ export function createApp(
       [req.user!.residenceId],
     );
     res.json({ clients: rows });
+  });
+
+  // Staff in the supervisor's own residence, so the review list can say who sent each report.
+  app.get("/staff", auth, requireRole("supervisor"), async (req, res) => {
+    const { rows } = await db.query(
+      "SELECT id, display_name FROM users WHERE residence_id = $1 AND role = 'staff' ORDER BY display_name",
+      [req.user!.residenceId],
+    );
+    res.json({ staff: rows });
   });
 
   app.use("/reports", auth, reportsRouter(db, cipher, { service: voice, maxMb: config.MAX_RECORDING_MB, now }));

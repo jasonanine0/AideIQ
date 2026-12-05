@@ -1,5 +1,5 @@
 import { uploadRecording } from "../report/recording";
-import type { Client, DemoUser, Me, Report, ReportFields, SubmitReceipt } from "./types";
+import type { Client, DemoUser, Level, Me, Report, ReportFields, StaffMember, SubmitReceipt } from "./types";
 
 export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:4000";
 
@@ -64,6 +64,11 @@ export function api(token: string) {
       request<Report>(`/reports/${id}`, { method: "PATCH", token, body: { fields } }),
     submit: (id: string) => request<SubmitReceipt>(`/reports/${id}/submit`, { method: "POST", token }),
     record: (id: string, uri: string) => uploadRecording(token, id, uri),
+    // Supervisor only.
+    staff: () => request<{ staff: StaffMember[] }>("/staff", { token }).then((r) => r.staff),
+    sendBack: (id: string, reason: string) => request<Report>(`/reports/${id}/return`, { method: "POST", token, body: { reason } }),
+    approve: (id: string, level: Level) =>
+      request<Report>(`/reports/${id}/approve`, { method: "POST", token, body: { confirmed_level: level } }),
   };
 }
 export type Api = ReturnType<typeof api>;

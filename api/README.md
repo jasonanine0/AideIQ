@@ -1,6 +1,6 @@
 # AideIQ API
 
-Backend for ReportRight, AideIQ's voice incident reporting: logins, roles, shift windows, encrypted reports, the audit log, and voice recording. Supervisor screens, PDF export and Microsoft sign in come next.
+Backend for ReportRight, AideIQ's voice incident reporting: logins, roles, shift windows, encrypted reports, the audit log, and voice recording. PDF export and Microsoft sign in come next.
 
 ## Run it locally
 
@@ -82,7 +82,9 @@ npm run typecheck
 | Method | Path | Who | What |
 |---|---|---|---|
 | GET | `/health` | anyone | database check |
-| GET | `/me` | signed in | current user |
+| GET | `/me` | signed in | current user, and whether voice is on |
+| GET | `/clients` | signed in | clients in your house |
+| GET | `/staff` | supervisor | staff in your house |
 | POST | `/reports` | staff | new draft `{ client_id, fields?, transcript? }` |
 | GET | `/reports?status=` | signed in | list what you are allowed to see |
 | GET | `/reports/:id` | signed in | one report |

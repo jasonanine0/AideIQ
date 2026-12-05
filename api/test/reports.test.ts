@@ -281,6 +281,18 @@ describe("supervisor", () => {
   });
 });
 
+describe("staff list", () => {
+  it("gives supervisors the staff in their own house only", async () => {
+    const res = await request(app).get("/staff").set("Authorization", await as(w.supervisor));
+    expect(res.status).toBe(200);
+    expect(res.body.staff.map((s: { display_name: string }) => s.display_name).sort()).toEqual(["Off Shift", "Staff One", "Staff Two"]);
+  });
+
+  it("is not open to staff", async () => {
+    expect((await request(app).get("/staff").set("Authorization", await as(w.staff))).status).toBe(403);
+  });
+});
+
 describe("guardian notification (Komninos' Law, two hours)", () => {
   it("warns when the guardian was told more than two hours after the incident", async () => {
     const reportId = await draft({ ...COMPLETE, guardian_notified_at: "2026-11-04T22:00:00Z", guardian_notified_by: "phone" });

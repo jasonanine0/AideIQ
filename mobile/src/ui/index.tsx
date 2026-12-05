@@ -205,6 +205,16 @@ export function Row({ title, detail, meta, onPress, last }: { title: string; det
   );
 }
 
+// A read only answer: the question, then what was said. Empty answers say so plainly.
+export function Detail({ label, value, last }: { label: string; value?: string; last?: boolean }) {
+  return (
+    <View style={[s.detail, last && { borderBottomWidth: 0, paddingBottom: 0 }]}>
+      <Text style={type.small}>{label}</Text>
+      <Text style={[type.body, { marginTop: 2 }, !value && { color: color.inkFaint }]}>{value || "Not answered"}</Text>
+    </View>
+  );
+}
+
 // A bordered white card holding tappable rows.
 export function List({ children }: { children: ReactNode }) {
   return <View style={s.list}>{children}</View>;
@@ -295,6 +305,12 @@ const s = StyleSheet.create({
   },
   choiceOn: { borderColor: color.brand, borderWidth: 2, backgroundColor: color.brandTint },
   notice: { borderWidth: 1, borderRadius: radius.md, padding: space.md, marginBottom: space.lg },
+  detail: {
+    paddingBottom: space.md,
+    marginBottom: space.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: color.line,
+  },
   row: {
     flexDirection: "row",
     alignItems: "center",

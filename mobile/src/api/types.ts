@@ -4,6 +4,7 @@ export type Role = "staff" | "supervisor";
 export type ReportStatus = "draft" | "submitted" | "returned" | "approved";
 export type InjuryLevel = "none" | "minor" | "moderate" | "major";
 export type NoticeMethod = "phone" | "in_person";
+export type Level = "A+" | "A" | "B";
 export type Warning = "guardian_notice_over_2_hours" | "guardian_not_yet_notified";
 
 export type ReportFields = Partial<{
@@ -39,11 +40,13 @@ export type Report = {
   fields: ReportFields;
   transcript: string | null;
   return_reason: string | null;
-  suggested_level: string | null;
-  confirmed_level: string | null;
+  suggested_level: Level | null;
+  confirmed_level: Level | null;
   missing_fields: FieldKey[];
   warnings: Warning[];
   submitted_at: string | null;
+  approved_at: string | null;
+  approved_by: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -52,3 +55,4 @@ export type Me = { id: string; role: Role; display_name: string; residence_id: s
 export type Client = { id: string; agency_client_id: string; initials: string };
 export type DemoUser = { id: string; display_name: string; role: Role };
 export type SubmitReceipt = { id: string; status: "submitted"; submitted_at: string };
+export type StaffMember = { id: string; display_name: string };

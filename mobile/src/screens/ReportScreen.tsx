@@ -6,7 +6,7 @@ import { ApiError } from "../api/client";
 import type { FieldKey, Report, ReportFields } from "../api/types";
 import { useSignedIn } from "../auth/session";
 import type { Routes } from "../navigation";
-import { INCIDENT_TYPES, QUESTIONS, WARNING_TEXT, localDate, splitIso, stillNeeded, toIso } from "../report/questions";
+import { INCIDENT_TYPES, QUESTIONS, guardianWarning, localDate, splitIso, stillNeeded, toIso } from "../report/questions";
 import { RecordPanel } from "../report/RecordPanel";
 import type { RecordingResult } from "../report/recording";
 import { WhenInput } from "../report/WhenInput";
@@ -192,11 +192,7 @@ export function ReportScreen({ navigation, route }: NativeStackScreenProps<Route
             </View>
           ) : null}
 
-          {report.warnings.map((w) => (
-            <Notice key={w} tone="warning">
-              {WARNING_TEXT[w]}
-            </Notice>
-          ))}
+          {guardianWarning(report.warnings, "staff") ? <Notice tone="warning">{guardianWarning(report.warnings, "staff")!}</Notice> : null}
 
           <Section title="When">
             <WhenInput

@@ -24,10 +24,28 @@ export const QUESTIONS: Record<FieldKey, string> = {
   witnesses: "Who saw it happen?",
 };
 
-export const WARNING_TEXT: Record<Warning, string> = {
-  guardian_not_yet_notified: "The guardian hasn't been told yet. They must hear by phone or in person within 2 hours.",
-  guardian_notice_over_2_hours: "The guardian was told more than 2 hours after the incident. Say why in what you did.",
-};
+// The API can flag both "not told yet" and "over 2 hours" at once. That means the call is
+// overdue, so it becomes one message rather than two that seem to disagree.
+export function guardianWarning(warnings: Warning[], audience: "staff" | "supervisor"): string | null {
+  const notTold = warnings.includes("guardian_not_yet_notified");
+  const late = warnings.includes("guardian_notice_over_2_hours");
+  if (notTold && late) {
+    return audience === "staff"
+      ? "It's been more than 2 hours and the guardian hasn't been told. Call them now, and say why it was late in what you did."
+      : "No guardian call is recorded and the 2 hour limit has passed. Check with staff when the guardian was told.";
+  }
+  if (notTold) {
+    return audience === "staff"
+      ? "The guardian hasn't been told yet. They must hear by phone or in person within 2 hours."
+      : "No guardian call is recorded yet. It's due within 2 hours of the incident.";
+  }
+  if (late) {
+    return audience === "staff"
+      ? "The guardian was told more than 2 hours after the incident. Say why in what you did."
+      : "The guardian was told more than 2 hours after the incident. Check that the report says why.";
+  }
+  return null;
+}
 
 // Incident categories as listed in the DDD guide to Circular #14. The supervisor assigns
 // the exact code. https://nj.gov/humanservices/ddd/assets/documents/services/sc_guide_to_incident_reporting.pdf

@@ -1,6 +1,6 @@
 import { formatDuration } from "../src/report/duration";
 import { diff } from "../src/report/diff";
-import { normalizeTime, splitIso, stillNeeded, toIso } from "../src/report/questions";
+import { guardianWarning, normalizeTime, splitIso, stillNeeded, toIso } from "../src/report/questions";
 
 describe("normalizeTime", () => {
   it.each([
@@ -56,4 +56,19 @@ describe("formatDuration", () => {
     [65_000, "1:05"],
     [600_000, "10:00"],
   ])("shows %d ms as %s", (ms, out) => expect(formatDuration(ms)).toBe(out));
+});
+
+describe("guardianWarning", () => {
+  it("shows one overdue message, not two that disagree", () => {
+    const both = ["guardian_not_yet_notified", "guardian_notice_over_2_hours"] as const;
+    expect(guardianWarning([...both], "supervisor")).toMatch(/No guardian call is recorded and the 2 hour limit has passed/);
+    expect(guardianWarning([...both], "staff")).toMatch(/Call them now/);
+  });
+
+  it("is quiet when there is nothing to warn about", () => expect(guardianWarning([], "staff")).toBeNull());
+
+  it("tells staff and supervisors different next steps", () => {
+    expect(guardianWarning(["guardian_notice_over_2_hours"], "staff")).toMatch(/Say why/);
+    expect(guardianWarning(["guardian_notice_over_2_hours"], "supervisor")).toMatch(/Check that the report says why/);
+  });
 });

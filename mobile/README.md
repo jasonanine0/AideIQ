@@ -1,6 +1,6 @@
 # AideIQ mobile
 
-The staff side of ReportRight: start an incident report, answer the questions, send it to the supervisor. React Native with Expo, TypeScript throughout. Talks to the API in `../api`.
+ReportRight for staff and supervisors. Staff start an incident report, record or type the answers, and send it. Supervisors review it, add the DDD code and level, and approve it or send it back. React Native with Expo, TypeScript throughout. Talks to the API in `../api`.
 
 ## Run it
 
@@ -27,6 +27,8 @@ npm run typecheck # strict, unused code is an error
 | Who was involved? | Clients in your own house, by initials and agency ID. |
 | Incident report | Record what happened in your own words, and the answers fill in, each marked "From recording" until you change it. Or type them: when, what happened, what you did, injury, guardian. Saves automatically about a second after you stop typing, and again when you leave. Tapping Send lists any unanswered questions in plain words instead of sending. Warns when the guardian has not been told within 2 hours. |
 | Sent | Confirmation and a reference number. |
+| Reports to review (supervisor) | Reports waiting for review, oldest first, flagged for a missing or late guardian call, injuries and 911 calls. Then reports sent back and recent approvals. |
+| Review (supervisor) | Staff's answers read only, with the recording transcript if there is one. The supervisor enters the Circular #14 code, picks the level (the recording's suggestion is shown, never preselected), and records the guardian call if staff didn't. Approve locks it. Send back asks for a note that staff see at the top of the report. |
 
 ## How it behaves
 
@@ -41,7 +43,7 @@ npm run typecheck # strict, unused code is an error
 ## Not in this build yet
 
 1. Microsoft Entra sign in. Against a server not in dev mode, the sign in screen says so rather than showing a button that does nothing.
-2. Supervisor review. A supervisor who signs in is told this plainly.
+2. PDF export of approved reports.
 3. Witnesses and the "who else was notified" list. The API accepts them; the form does not ask yet.
 
 ## Layout
@@ -62,4 +64,4 @@ src/theme.ts            colours, spacing, type sizes
 
 ## Testing in a browser
 
-`../e2e/staff_flow.py` types a full report. `../e2e/voice_flow.py` records with Chrome's fake microphone against an API pointed at `../e2e/fake-azure.mjs`, a local stand in that answers in Azure's documented format. It is for tests only; the API has no pretend mode.
+`../e2e/staff_flow.py` types a full report. `../e2e/supervisor_flow.py` then approves one, sends one back, and fills in a missing guardian call. `../e2e/voice_flow.py` records with Chrome's fake microphone against an API pointed at `../e2e/fake-azure.mjs`, a local stand in that answers in Azure's documented format. It is for tests only; the API has no pretend mode.
