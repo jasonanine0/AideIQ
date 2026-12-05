@@ -7,7 +7,7 @@ import { loadConfig, type Config } from "../src/config.js";
 import { migrate } from "../src/db/migrate.js";
 import { createPool, type Db } from "../src/db/pool.js";
 import { VoiceError, type VoiceService } from "../src/voice/azure.js";
-import type { RawExtraction } from "../src/voice/extract.js";
+import type { EvidenceKey, RawExtraction } from "../src/voice/extract.js";
 
 const SECRET = "test-secret-that-is-at-least-32-characters";
 const DB_URL = process.env.TEST_DATABASE_URL;
@@ -342,10 +342,12 @@ describe("voice recording", () => {
   // A stand in for Azure in tests only. The running app has no pretend mode.
   class StubVoice implements VoiceService {
     calls = 0;
+    // Unless a test gives its own quotes, every answer cites the whole transcript, which is always found.
     constructor(
       private readonly transcript: string,
       private readonly raw: Partial<RawExtraction> = {},
       private readonly fail?: "transcribe" | "extract",
+      private readonly quotes?: Partial<RawExtraction["evidence"]>,
     ) {}
     async transcribe() {
       this.calls++;
@@ -354,7 +356,15 @@ describe("voice recording", () => {
     }
     async extract() {
       if (this.fail === "extract") throw new VoiceError("extract", "language service returned 429");
-      return { ...NOTHING, ...this.raw };
+      const answers = { ...NOTHING, ...this.raw };
+      const evidence = Object.fromEntries(
+        Object.keys(NOTHING.evidence).map((k) => {
+          const given = this.quotes?.[k as EvidenceKey];
+          const answered = answers[k as EvidenceKey] !== null;
+          return [k, given !== undefined ? given : answered ? this.transcript : null];
+        }),
+      ) as RawExtraction["evidence"];
+      return { ...answers, evidence };
     }
   }
 
@@ -363,6 +373,11 @@ describe("voice recording", () => {
     antecedent: null, actions_taken: null, injury_occurred: null, injury_level: null, injury_description: null,
     medical_attention: null, called_911: null, law_enforcement_notified: null, guardian_notified_time: null,
     guardian_notified_by: null, witnesses: null, suggested_level: null,
+    evidence: {
+      incident_date: null, incident_time: null, location: null, incident_type: null, description: null, antecedent: null,
+      actions_taken: null, injury_occurred: null, injury_level: null, injury_description: null, medical_attention: null,
+      called_911: null, law_enforcement_notified: null, guardian_notified_time: null, guardian_notified_by: null, witnesses: null,
+    },
   };
   const NOW = new Date("2026-11-04T21:00:00Z"); // 4pm in New Jersey
   const voiceApp = (service: VoiceService | null) => createApp(config, db, undefined, service, () => NOW);
@@ -399,6 +414,35 @@ describe("voice recording", () => {
     expect(res.body.transcript).toMatch(/tripped in the hallway/);
     expect(res.body.missing_fields).toEqual([]);
     expect(res.body.warnings).toEqual([]);
+  });
+
+  it("keeps an answer only when its quote is really in the transcript", async () => {
+    const reportId = await draft({});
+    const said = "She slipped in the hallway by the bathroom. Nobody was hurt.";
+    const stub = new StubVoice(said, { location: "Hallway", injury_occurred: false, incident_type: "Fall", medical_attention: true }, undefined, {
+      location: "slipped in the hallway",
+      injury_occurred: "nobody was hurt",
+      incident_type: "she fell down the stairs", // not said
+      medical_attention: null, // no quote at all
+    });
+    const res = await record(voiceApp(stub), reportId);
+    expect(res.status).toBe(200);
+    expect(res.body.fields).toEqual({ location: "Hallway", injury_occurred: false });
+    expect(res.body.evidence).toEqual({ location: "slipped in the hallway", injury_occurred: "Nobody was hurt" });
+  });
+
+  it("does not accept a quote stitched across two sentences", async () => {
+    const reportId = await draft({});
+    const stub = new StubVoice("Was she hurt? No. Her knee is bleeding.", { injury_occurred: false }, undefined, { injury_occurred: "no her knee is bleeding" });
+    const res = await record(voiceApp(stub), reportId);
+    expect(res.body.fields.injury_occurred).toBeUndefined();
+  });
+
+  it("forgets the quote once someone changes that answer", async () => {
+    const reportId = await draft({});
+    await record(voiceApp(new StubVoice("It happened in the kitchen near the sink.", { location: "Kitchen" })), reportId);
+    const res = await request(app).patch(`/reports/${reportId}`).set("Authorization", await as(w.staff)).send({ fields: { location: "Dining room" } });
+    expect(res.body.evidence).toEqual({});
   });
 
   it("drops values that fail validation instead of fixing them", async () => {

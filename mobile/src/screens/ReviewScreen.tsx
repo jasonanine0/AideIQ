@@ -185,6 +185,7 @@ export function ReviewScreen({ navigation, route }: NativeStackScreenProps<Super
   }
 
   const f = report.fields;
+  const ev = report.evidence ?? {};
   const reviewing = report.status === "submitted";
   const guardianRecorded = !!(f.guardian_notified_at && f.guardian_notified_by);
 
@@ -230,26 +231,26 @@ export function ReviewScreen({ navigation, route }: NativeStackScreenProps<Super
 
           <Section title="When and where">
             <Detail label="When it happened" value={when(f.incident_date, f.incident_time)} />
-            <Detail label="Where" value={f.location} last />
+            <Detail label="Where" value={f.location} quote={ev.location} last />
           </Section>
 
           <Section title="What happened">
-            <Detail label="Staff's account" value={f.description} />
-            <Detail label="Just before" value={f.antecedent} />
-            <Detail label="What staff did" value={f.actions_taken} />
-            <Detail label="911 called" value={yesNo(f.called_911)} />
-            <Detail label="Police contacted" value={yesNo(f.law_enforcement_notified)} last />
+            <Detail label="Staff's account" value={f.description} quote={ev.description} />
+            <Detail label="Just before" value={f.antecedent} quote={ev.antecedent} />
+            <Detail label="What staff did" value={f.actions_taken} quote={ev.actions_taken} />
+            <Detail label="911 called" value={yesNo(f.called_911)} quote={ev.called_911} />
+            <Detail label="Police contacted" value={yesNo(f.law_enforcement_notified)} quote={ev.law_enforcement_notified} last />
           </Section>
 
           <Section title="Injury">
-            <Detail label="Anyone hurt" value={yesNo(f.injury_occurred)} />
+            <Detail label="Anyone hurt" value={yesNo(f.injury_occurred)} quote={ev.injury_occurred} />
             {f.injury_occurred ? (
               <>
                 <Detail label="How serious" value={f.injury_level ? INJURY_TEXT[f.injury_level] : undefined} />
-                <Detail label="Injury" value={f.injury_description} />
+                <Detail label="Injury" value={f.injury_description} quote={ev.injury_description} />
               </>
             ) : null}
-            <Detail label="Medical attention" value={yesNo(f.medical_attention)} last />
+            <Detail label="Medical attention" value={yesNo(f.medical_attention)} quote={ev.medical_attention} last />
           </Section>
 
           {report.transcript ? (

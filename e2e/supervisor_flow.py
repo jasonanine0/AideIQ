@@ -42,6 +42,7 @@ with sync_playwright() as p:
     # 1. Approve the voice report (A.B. fall, guardian already told).
     page.get_by_text("A.B.: Fall").click()
     expect(page.get_by_text("Staff's account")).to_be_visible()
+    expect(page.get_by_text("From the recording: \u201cI helped her sit up").first).to_be_visible()
     shot("r2_review_top")
     page.get_by_role("button", name="Approve").click()
     expect(page.get_by_text("Pick the reporting level first.")).to_be_visible()

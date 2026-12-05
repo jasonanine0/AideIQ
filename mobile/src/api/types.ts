@@ -39,6 +39,8 @@ export type Report = {
   status: ReportStatus;
   fields: ReportFields;
   transcript: string | null;
+  // The words from the recording behind each answer it filled, until someone edits that answer.
+  evidence: Partial<Record<FieldKey, string>>;
   return_reason: string | null;
   suggested_level: Level | null;
   confirmed_level: Level | null;

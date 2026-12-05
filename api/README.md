@@ -39,6 +39,8 @@ The deployment must support structured outputs (gpt-4o, gpt-4.1 and newer do).
 
 | Rule | Where |
 |---|---|
+| Every answer from a recording must come with a quote, and the quote must appear word for word in the transcript, checked in code with no second AI call. No quote, no answer. Staff and supervisors see the quote under the answer. | `src/voice/evidence.ts`, `toFields` |
+| A quote is dropped as soon as a person edits that answer, so it never vouches for words the recording didn't say. | `PATCH /reports/:id` |
 | A recording only fills questions that are still blank. It never overwrites an answer staff typed. | `fillBlanks` in `src/voice/extract.ts` |
 | Every value the model returns goes through the same validation as typed answers. Bad values are dropped, not fixed. | `toFields` |
 | The model is told to return null for anything not said, and never to guess. | `extractionPrompt` |

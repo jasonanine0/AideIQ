@@ -39,6 +39,7 @@ with sync_playwright() as p:
     shot("v3_filled")
     assert page.get_by_placeholder("For example, kitchen").input_value() == "Kitchen", "recording overwrote a typed answer"
     expect(page.get_by_text("From recording").first).to_be_visible()
+    expect(page.get_by_text('You said: \u201cI called her guardian\u201d')).to_be_visible()
     assert page.locator("textarea").nth(0).input_value().startswith("The individual tripped")
 
     page.get_by_role("button", name="Show what you said").click()

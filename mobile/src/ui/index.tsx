@@ -88,10 +88,12 @@ type FieldProps = {
   needed?: boolean;
   // Marks an answer the recording filled in, so staff know to check it.
   recorded?: boolean;
+  // The words from the recording that support the answer.
+  quote?: string;
   children: ReactNode;
 };
 
-export function Field({ label, hint, error, needed, recorded, children }: FieldProps) {
+export function Field({ label, hint, error, needed, recorded, quote, children }: FieldProps) {
   return (
     <View style={s.field}>
       <View style={s.labelRow}>
@@ -100,6 +102,7 @@ export function Field({ label, hint, error, needed, recorded, children }: FieldP
       </View>
       {hint ? <Text style={[type.hint, { marginBottom: space.sm }]}>{hint}</Text> : null}
       {children}
+      {recorded && quote ? <Text style={s.quote}>You said: &ldquo;{quote}&rdquo;</Text> : null}
       {error ? (
         <Text style={s.error} accessibilityLiveRegion="polite">
           {error}
@@ -206,11 +209,12 @@ export function Row({ title, detail, meta, onPress, last }: { title: string; det
 }
 
 // A read only answer: the question, then what was said. Empty answers say so plainly.
-export function Detail({ label, value, last }: { label: string; value?: string; last?: boolean }) {
+export function Detail({ label, value, quote, last }: { label: string; value?: string; quote?: string; last?: boolean }) {
   return (
     <View style={[s.detail, last && { borderBottomWidth: 0, paddingBottom: 0 }]}>
       <Text style={type.small}>{label}</Text>
       <Text style={[type.body, { marginTop: 2 }, !value && { color: color.inkFaint }]}>{value || "Not answered"}</Text>
+      {value && quote ? <Text style={s.quote}>From the recording: &ldquo;{quote}&rdquo;</Text> : null}
     </View>
   );
 }
@@ -305,6 +309,7 @@ const s = StyleSheet.create({
   },
   choiceOn: { borderColor: color.brand, borderWidth: 2, backgroundColor: color.brandTint },
   notice: { borderWidth: 1, borderRadius: radius.md, padding: space.md, marginBottom: space.lg },
+  quote: { ...type.small, color: color.brand, marginTop: space.xs, fontStyle: "italic" },
   detail: {
     paddingBottom: space.md,
     marginBottom: space.md,

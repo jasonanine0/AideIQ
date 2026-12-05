@@ -11,6 +11,8 @@ import { fillBlanks, toFields } from "../voice/extract.js";
 import { renderReportPdf } from "./pdf.js";
 import { INCIDENT_LEVELS, ReportFields, complianceWarnings, missingForApproval, missingForSubmit } from "./fields.js";
 
+type Evidence = Partial<Record<keyof ReportFields, string>>;
+
 type Status = "draft" | "submitted" | "returned" | "approved";
 
 type ReportRow = {
@@ -22,6 +24,7 @@ type ReportRow = {
   status: Status;
   fields_enc: string;
   transcript_enc: string | null;
+  evidence_enc: string | null;
   return_reason_enc: string | null;
   suggested_level: string | null;
   confirmed_level: string | null;
@@ -99,6 +102,8 @@ export function reportsRouter(db: Db, cipher: FieldCipher, voice: VoiceOptions =
     status: r.status,
     fields,
     transcript: r.transcript_enc ? cipher.decrypt(r.transcript_enc) : null,
+    // The words from the recording behind each answer it filled, until someone edits that answer.
+    evidence: r.evidence_enc ? cipher.decryptJson<Evidence>(r.evidence_enc) : {},
     return_reason: r.return_reason_enc ? cipher.decrypt(r.return_reason_enc) : null,
     suggested_level: r.suggested_level,
     confirmed_level: r.confirmed_level,
@@ -210,10 +215,16 @@ export function reportsRouter(db: Db, cipher: FieldCipher, voice: VoiceOptions =
       const current = await lockVisible(tx, user, req.params.id as string);
       if (!canEdit(user, current)) throw new HttpError(409, "not_editable", `Report is ${current.status}`);
 
-      const merged: ReportFields = { ...cipher.decryptJson<ReportFields>(current.fields_enc), ...(body.fields?.set ?? {}) };
+      const before = cipher.decryptJson<ReportFields>(current.fields_enc);
+      const merged: ReportFields = { ...before, ...(body.fields?.set ?? {}) };
       for (const k of body.fields?.clear ?? []) delete merged[k];
+      // A quote only vouches for the answer it was checked against. Once a person changes it, drop it.
+      const evidence: Evidence = current.evidence_enc ? cipher.decryptJson<Evidence>(current.evidence_enc) : {};
+      for (const k of Object.keys(evidence) as (keyof ReportFields)[]) {
+        if (JSON.stringify(before[k]) !== JSON.stringify(merged[k])) delete evidence[k];
+      }
       const { rows } = await tx.query<ReportRow>(
-        `UPDATE reports SET fields_enc = $2,
+        `UPDATE reports SET fields_enc = $2, evidence_enc = $5,
             transcript_enc = COALESCE($3, transcript_enc),
             suggested_level = COALESCE($4, suggested_level),
             updated_at = now()
@@ -223,6 +234,7 @@ export function reportsRouter(db: Db, cipher: FieldCipher, voice: VoiceOptions =
           cipher.encryptJson(merged),
           body.transcript !== undefined ? cipher.encrypt(body.transcript) : null,
           body.suggested_level ?? null,
+          cipher.encryptJson(evidence),
         ],
       );
       await audit(tx, { ...who(req), action: "report.edit", reportId: current.id });
@@ -260,7 +272,7 @@ export function reportsRouter(db: Db, cipher: FieldCipher, voice: VoiceOptions =
       try {
         transcript = await voice.service.transcribe(audio, req.get("content-type") ?? "application/octet-stream");
         if (!transcript) throw new HttpError(422, "no_speech", "We couldn't hear anything in that recording. Try again a little closer to the phone.");
-        found = toFields(await voice.service.extract(transcript, now), now);
+        found = toFields(await voice.service.extract(transcript, now), now, transcript);
       } catch (err) {
         if (err instanceof VoiceError) {
           console.error(`[voice] ${err.stage} failed: ${err.message}`);
@@ -269,17 +281,26 @@ export function reportsRouter(db: Db, cipher: FieldCipher, voice: VoiceOptions =
         throw err;
       }
       if (found.rejected.length) console.warn(`[voice] dropped invalid values for: ${found.rejected.join(", ")}`);
+      if (found.unsupported.length) console.warn(`[voice] dropped answers without a matching quote: ${found.unsupported.join(", ")}`);
 
       const { row, filled } = await inTx(async (tx) => {
         const current = await lockVisible(tx, user, req.params.id as string);
         if (!canEdit(user, current)) throw new HttpError(409, "not_editable", `Report is ${current.status}`);
         const { merged, filled } = fillBlanks(cipher.decryptJson<ReportFields>(current.fields_enc), found.fields);
         const previous = current.transcript_enc ? cipher.decrypt(current.transcript_enc) : "";
+        const evidence: Evidence = current.evidence_enc ? cipher.decryptJson<Evidence>(current.evidence_enc) : {};
+        for (const key of filled) if (found.evidence[key]) evidence[key] = found.evidence[key];
         const { rows } = await tx.query<ReportRow>(
-          `UPDATE reports SET fields_enc = $2, transcript_enc = $3,
+          `UPDATE reports SET fields_enc = $2, transcript_enc = $3, evidence_enc = $5,
               suggested_level = COALESCE($4, suggested_level), updated_at = now()
             WHERE id = $1 RETURNING *`,
-          [current.id, cipher.encryptJson(merged), cipher.encrypt(previous ? `${previous}\n\n${transcript}` : transcript), found.suggestedLevel],
+          [
+            current.id,
+            cipher.encryptJson(merged),
+            cipher.encrypt(previous ? `${previous}\n\n${transcript}` : transcript),
+            found.suggestedLevel,
+            cipher.encryptJson(evidence),
+          ],
         );
         await audit(tx, { ...who(req), action: "report.record", reportId: current.id });
         return { row: rows[0]!, filled };

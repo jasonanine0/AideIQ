@@ -25,6 +25,24 @@ const EXTRACTION = {
   guardian_notified_by: "phone",
   witnesses: null,
   suggested_level: "B",
+  evidence: {
+    incident_date: "this afternoon",
+    incident_time: "At about two thirty this afternoon",
+    location: "tripped on the hallway rug",
+    incident_type: "tripped on the hallway rug and landed on her left knee",
+    description: "tripped on the hallway rug and landed on her left knee",
+    antecedent: null,
+    actions_taken: "I helped her sit up, checked the knee and put ice on it",
+    injury_occurred: "There's a small red mark",
+    injury_level: "small red mark, no swelling",
+    injury_description: "There's a small red mark, no swelling",
+    medical_attention: "Nobody needed a doctor",
+    called_911: "Nobody needed a doctor",
+    law_enforcement_notified: null,
+    guardian_notified_time: "I called her guardian at ten past three",
+    guardian_notified_by: "I called her guardian",
+    witnesses: null,
+  },
 };
 
 const port = Number(process.argv[2] ?? 4100);

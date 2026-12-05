@@ -211,7 +211,7 @@ export function ReportScreen({ navigation, route }: NativeStackScreenProps<Route
           </Section>
 
           <Section title="What happened">
-            <Field label={QUESTIONS.incident_type} recorded={recorded.has("incident_type")} hint="Your supervisor picks the exact DDD code." needed={show("incident_type")}>
+            <Field label={QUESTIONS.incident_type} recorded={recorded.has("incident_type")} quote={report.evidence?.incident_type} hint="Your supervisor picks the exact DDD code." needed={show("incident_type")}>
               <Choice
                 wrap
                 options={INCIDENT_TYPES.map((t) => ({ label: t, value: t as string }))}
@@ -219,36 +219,36 @@ export function ReportScreen({ navigation, route }: NativeStackScreenProps<Route
                 onChange={(t) => update({ incident_type: t })}
               />
             </Field>
-            <Field label={QUESTIONS.location} recorded={recorded.has("location")} needed={show("location")}>
+            <Field label={QUESTIONS.location} recorded={recorded.has("location")} quote={report.evidence?.location} needed={show("location")}>
               <Input value={fields.location ?? ""} onChangeText={(t) => update({ location: t })} placeholder="For example, kitchen" maxLength={200} />
             </Field>
-            <Field label={QUESTIONS.description} recorded={recorded.has("description")} hint="Say it the way it happened, in order. Use initials, not full names." needed={show("description")}>
+            <Field label={QUESTIONS.description} recorded={recorded.has("description")} quote={report.evidence?.description} hint="Say it the way it happened, in order. Use initials, not full names." needed={show("description")}>
               <Input multiline value={fields.description ?? ""} onChangeText={(t) => update({ description: t })} maxLength={5000} />
             </Field>
-            <Field label={QUESTIONS.antecedent} recorded={recorded.has("antecedent")} hint="Optional">
+            <Field label={QUESTIONS.antecedent} recorded={recorded.has("antecedent")} quote={report.evidence?.antecedent} hint="Optional">
               <Input multiline value={fields.antecedent ?? ""} onChangeText={(t) => update({ antecedent: t })} maxLength={2000} />
             </Field>
           </Section>
 
           <Section title="What you did">
-            <Field label={QUESTIONS.actions_taken} recorded={recorded.has("actions_taken")} needed={show("actions_taken")}>
+            <Field label={QUESTIONS.actions_taken} recorded={recorded.has("actions_taken")} quote={report.evidence?.actions_taken} needed={show("actions_taken")}>
               <Input multiline value={fields.actions_taken ?? ""} onChangeText={(t) => update({ actions_taken: t })} maxLength={3000} />
             </Field>
-            <Field label={QUESTIONS.called_911} recorded={recorded.has("called_911")} hint="Danielle's Law: always call 911 in a life threatening emergency.">
+            <Field label={QUESTIONS.called_911} recorded={recorded.has("called_911")} quote={report.evidence?.called_911} hint="Danielle's Law: always call 911 in a life threatening emergency.">
               <Choice options={YES_NO} value={fields.called_911} onChange={(v) => update({ called_911: v })} />
             </Field>
-            <Field label={QUESTIONS.law_enforcement_notified} recorded={recorded.has("law_enforcement_notified")}>
+            <Field label={QUESTIONS.law_enforcement_notified} recorded={recorded.has("law_enforcement_notified")} quote={report.evidence?.law_enforcement_notified}>
               <Choice options={YES_NO} value={fields.law_enforcement_notified} onChange={(v) => update({ law_enforcement_notified: v })} />
             </Field>
           </Section>
 
           <Section title="Injury">
-            <Field label={QUESTIONS.injury_occurred} recorded={recorded.has("injury_occurred")} needed={show("injury_occurred")}>
+            <Field label={QUESTIONS.injury_occurred} recorded={recorded.has("injury_occurred")} quote={report.evidence?.injury_occurred} needed={show("injury_occurred")}>
               <Choice options={YES_NO} value={fields.injury_occurred} onChange={(v) => update({ injury_occurred: v })} />
             </Field>
             {fields.injury_occurred ? (
               <>
-                <Field label={QUESTIONS.injury_level} recorded={recorded.has("injury_level")} needed={show("injury_level")}>
+                <Field label={QUESTIONS.injury_level} recorded={recorded.has("injury_level")} quote={report.evidence?.injury_level} needed={show("injury_level")}>
                   <View style={{ gap: space.sm }}>
                     <Choice
                       wrap
@@ -262,12 +262,12 @@ export function ReportScreen({ navigation, route }: NativeStackScreenProps<Route
                     />
                   </View>
                 </Field>
-                <Field label={QUESTIONS.injury_description} recorded={recorded.has("injury_description")} hint="What it looks like and where on the body." needed={show("injury_description")}>
+                <Field label={QUESTIONS.injury_description} recorded={recorded.has("injury_description")} quote={report.evidence?.injury_description} hint="What it looks like and where on the body." needed={show("injury_description")}>
                   <Input multiline value={fields.injury_description ?? ""} onChangeText={(t) => update({ injury_description: t })} maxLength={2000} />
                 </Field>
               </>
             ) : null}
-            <Field label={QUESTIONS.medical_attention} recorded={recorded.has("medical_attention")} needed={show("medical_attention")}>
+            <Field label={QUESTIONS.medical_attention} recorded={recorded.has("medical_attention")} quote={report.evidence?.medical_attention} needed={show("medical_attention")}>
               <Choice options={YES_NO} value={fields.medical_attention} onChange={(v) => update({ medical_attention: v })} />
             </Field>
           </Section>
@@ -289,7 +289,7 @@ export function ReportScreen({ navigation, route }: NativeStackScreenProps<Route
             </Field>
             {guardianTold ? (
               <>
-                <Field label={QUESTIONS.guardian_notified_by} recorded={recorded.has("guardian_notified_by")}>
+                <Field label={QUESTIONS.guardian_notified_by} recorded={recorded.has("guardian_notified_by")} quote={report.evidence?.guardian_notified_by}>
                   <Choice
                     options={[
                       { label: "Phone", value: "phone" as const },
