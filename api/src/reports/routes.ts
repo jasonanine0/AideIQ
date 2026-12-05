@@ -1,4 +1,4 @@
-import { Router, type Request } from "express";
+import express, { Router, type Request } from "express";
 import type { PoolClient } from "pg";
 import { z } from "zod";
 import { audit } from "../audit.js";
@@ -6,6 +6,8 @@ import { requireRole, type AuthUser } from "../auth/middleware.js";
 import type { FieldCipher } from "../crypto.js";
 import type { Db } from "../db/pool.js";
 import { HttpError, notFound } from "../errors.js";
+import { VoiceError, type VoiceService } from "../voice/azure.js";
+import { fillBlanks, toFields } from "../voice/extract.js";
 import { INCIDENT_LEVELS, ReportFields, complianceWarnings, missingForApproval, missingForSubmit } from "./fields.js";
 
 type Status = "draft" | "submitted" | "returned" | "approved";
@@ -79,7 +81,12 @@ function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   return result.data;
 }
 
-export function reportsRouter(db: Db, cipher: FieldCipher): Router {
+// Formats the phone apps and browsers record in, all accepted by Azure fast transcription.
+const AUDIO_TYPES = ["audio/wav", "audio/x-wav", "audio/aac", "audio/mp4", "audio/m4a", "audio/x-m4a", "audio/mpeg", "audio/webm", "audio/ogg", "audio/amr", "video/webm"];
+
+export type VoiceOptions = { service: VoiceService | null; maxMb: number; now?: () => Date };
+
+export function reportsRouter(db: Db, cipher: FieldCipher, voice: VoiceOptions = { service: null, maxMb: 25 }): Router {
   const router = Router();
 
   const present = (r: ReportRow) => {
@@ -222,6 +229,63 @@ export function reportsRouter(db: Db, cipher: FieldCipher): Router {
     });
     res.json(present(row));
   });
+
+  // Staff record what happened; the answers it finds fill only the questions still blank.
+  // The audio is held in memory for this request and then dropped. If anything fails, the
+  // report is left exactly as it was and the app keeps the recording so staff can retry.
+  router.post(
+    "/:id/recording",
+    requireRole("staff"),
+    express.raw({ type: AUDIO_TYPES, limit: `${voice.maxMb}mb` }),
+    async (req, res) => {
+      const user = req.user!;
+      if (!voice.service) {
+        throw new HttpError(503, "voice_unavailable", "Voice reporting is not set up for your agency yet. Type your answers instead.");
+      }
+      const audio = req.body;
+      if (!Buffer.isBuffer(audio) || audio.length === 0) {
+        throw new HttpError(415, "bad_audio", "Send the recording as audio, for example audio/wav or audio/webm");
+      }
+
+      // Check access before spending time on speech, without holding a lock while we wait.
+      await inTx(async (tx) => {
+        const current = await lockVisible(tx, user, req.params.id as string);
+        if (!canEdit(user, current)) throw new HttpError(409, "not_editable", `Report is ${current.status}`);
+      });
+
+      const now = voice.now?.() ?? new Date();
+      let transcript: string;
+      let found: ReturnType<typeof toFields>;
+      try {
+        transcript = await voice.service.transcribe(audio, req.get("content-type") ?? "application/octet-stream");
+        if (!transcript) throw new HttpError(422, "no_speech", "We couldn't hear anything in that recording. Try again a little closer to the phone.");
+        found = toFields(await voice.service.extract(transcript, now), now);
+      } catch (err) {
+        if (err instanceof VoiceError) {
+          console.error(`[voice] ${err.stage} failed: ${err.message}`);
+          throw new HttpError(502, "voice_failed", "We couldn't process that recording. It's still on your phone, so try again.", { stage: err.stage });
+        }
+        throw err;
+      }
+      if (found.rejected.length) console.warn(`[voice] dropped invalid values for: ${found.rejected.join(", ")}`);
+
+      const { row, filled } = await inTx(async (tx) => {
+        const current = await lockVisible(tx, user, req.params.id as string);
+        if (!canEdit(user, current)) throw new HttpError(409, "not_editable", `Report is ${current.status}`);
+        const { merged, filled } = fillBlanks(cipher.decryptJson<ReportFields>(current.fields_enc), found.fields);
+        const previous = current.transcript_enc ? cipher.decrypt(current.transcript_enc) : "";
+        const { rows } = await tx.query<ReportRow>(
+          `UPDATE reports SET fields_enc = $2, transcript_enc = $3,
+              suggested_level = COALESCE($4, suggested_level), updated_at = now()
+            WHERE id = $1 RETURNING *`,
+          [current.id, cipher.encryptJson(merged), cipher.encrypt(previous ? `${previous}\n\n${transcript}` : transcript), found.suggestedLevel],
+        );
+        await audit(tx, { ...who(req), action: "report.record", reportId: current.id });
+        return { row: rows[0]!, filled };
+      });
+      res.json({ ...present(row), filled_from_recording: filled });
+    },
+  );
 
   router.post("/:id/submit", requireRole("staff"), async (req, res) => {
     const row = await inTx(async (tx) => {

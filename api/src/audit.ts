@@ -5,6 +5,7 @@ export type AuditAction =
   | "report.create"
   | "report.view"
   | "report.edit"
+  | "report.record"
   | "report.submit"
   | "report.return"
   | "report.approve";

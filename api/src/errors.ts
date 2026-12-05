@@ -21,6 +21,10 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
     res.status(err.status).json({ error: { code: err.code, message: err.message, details: err.details } });
     return;
   }
+  if (err?.type === "entity.too.large") {
+    res.status(413).json({ error: { code: "too_large", message: "That recording is too long. Keep it under ten minutes." } });
+    return;
+  }
   if (err?.type === "entity.parse.failed") {
     res.status(400).json({ error: { code: "bad_json", message: "Request body is not valid JSON" } });
     return;

@@ -9,8 +9,15 @@ import { FieldCipher } from "./crypto.js";
 import type { Db } from "./db/pool.js";
 import { HttpError, errorHandler } from "./errors.js";
 import { reportsRouter } from "./reports/routes.js";
+import { voiceFromConfig, type VoiceService } from "./voice/azure.js";
 
-export function createApp(config: Config, db: Db, verifier: TokenVerifier = verifierFromConfig(config)) {
+export function createApp(
+  config: Config,
+  db: Db,
+  verifier: TokenVerifier = verifierFromConfig(config),
+  voice: VoiceService | null = voiceFromConfig(config),
+  now?: () => Date,
+) {
   const app = express();
   const cipher = new FieldCipher(config.DATA_ENCRYPTION_KEY);
   const origins = config.CORS_ORIGINS.split(",").map((o) => o.trim()).filter(Boolean);
@@ -50,7 +57,7 @@ export function createApp(config: Config, db: Db, verifier: TokenVerifier = veri
 
   app.get("/me", auth, (req, res) => {
     const u = req.user!;
-    res.json({ id: u.id, role: u.role, display_name: u.displayName, residence_id: u.residenceId });
+    res.json({ id: u.id, role: u.role, display_name: u.displayName, residence_id: u.residenceId, voice_enabled: voice !== null });
   });
 
   // Clients in the caller's own residence, for the "who was involved" picker.
@@ -62,7 +69,7 @@ export function createApp(config: Config, db: Db, verifier: TokenVerifier = veri
     res.json({ clients: rows });
   });
 
-  app.use("/reports", auth, reportsRouter(db, cipher));
+  app.use("/reports", auth, reportsRouter(db, cipher, { service: voice, maxMb: config.MAX_RECORDING_MB, now }));
 
   app.use((_req, _res, next) => next(new HttpError(404, "not_found", "Not found")));
   app.use(errorHandler);

@@ -6,6 +6,8 @@ import { issueDevToken } from "../src/auth/tokens.js";
 import { loadConfig, type Config } from "../src/config.js";
 import { migrate } from "../src/db/migrate.js";
 import { createPool, type Db } from "../src/db/pool.js";
+import { VoiceError, type VoiceService } from "../src/voice/azure.js";
+import type { RawExtraction } from "../src/voice/extract.js";
 
 const SECRET = "test-secret-that-is-at-least-32-characters";
 const DB_URL = process.env.TEST_DATABASE_URL;
@@ -321,5 +323,149 @@ describe("data protection", () => {
   it("logs nothing when a request is rejected for a missing report", async () => {
     await request(app).get(`/reports/${crypto.randomUUID()}`).set("Authorization", await as(w.supervisor)).expect(404);
     expect(await q("SELECT 1 FROM audit_log")).toHaveLength(0);
+  });
+});
+
+describe("voice recording", () => {
+  // A stand in for Azure in tests only. The running app has no pretend mode.
+  class StubVoice implements VoiceService {
+    calls = 0;
+    constructor(
+      private readonly transcript: string,
+      private readonly raw: Partial<RawExtraction> = {},
+      private readonly fail?: "transcribe" | "extract",
+    ) {}
+    async transcribe() {
+      this.calls++;
+      if (this.fail === "transcribe") throw new VoiceError("transcribe", "speech service returned 500");
+      return this.transcript;
+    }
+    async extract() {
+      if (this.fail === "extract") throw new VoiceError("extract", "language service returned 429");
+      return { ...NOTHING, ...this.raw };
+    }
+  }
+
+  const NOTHING: RawExtraction = {
+    incident_date: null, incident_time: null, location: null, incident_type: null, description: null,
+    antecedent: null, actions_taken: null, injury_occurred: null, injury_level: null, injury_description: null,
+    medical_attention: null, called_911: null, law_enforcement_notified: null, guardian_notified_time: null,
+    guardian_notified_by: null, witnesses: null, suggested_level: null,
+  };
+  const NOW = new Date("2026-11-04T21:00:00Z"); // 4pm in New Jersey
+  const voiceApp = (service: VoiceService | null) => createApp(config, db, undefined, service, () => NOW);
+  const AUDIO = Buffer.from("RIFF fake wav bytes");
+
+  const record = async (a: ReturnType<typeof createApp>, reportId: string, user = w.staff) =>
+    request(a).post(`/reports/${reportId}/recording`).set("Authorization", await as(user)).set("Content-Type", "audio/wav").send(AUDIO);
+
+  it("fills blank questions from what staff said", async () => {
+    const reportId = await draft({ location: "Kitchen" });
+    const stub = new StubVoice("At about 2:30 today A.B. tripped in the hallway...", {
+      incident_date: "2026-11-04",
+      incident_time: "14:30",
+      location: "Hallway",
+      incident_type: "Fall",
+      description: "The individual tripped over a rug and fell onto their left knee.",
+      actions_taken: "Helped them sit, checked the knee, applied ice.",
+      injury_occurred: true,
+      injury_level: "minor",
+      injury_description: "Red mark on the left knee.",
+      medical_attention: false,
+      guardian_notified_time: "15:10",
+      guardian_notified_by: "phone",
+      suggested_level: "B",
+    });
+    const res = await record(voiceApp(stub), reportId);
+    expect(res.status).toBe(200);
+    // Staff typed Kitchen first, so the recording does not overwrite it.
+    expect(res.body.fields.location).toBe("Kitchen");
+    expect(res.body.filled_from_recording).not.toContain("location");
+    expect(res.body.filled_from_recording).toContain("description");
+    expect(res.body.fields.guardian_notified_at).toBe("2026-11-04T20:10:00.000Z");
+    expect(res.body.suggested_level).toBe("B");
+    expect(res.body.transcript).toMatch(/tripped in the hallway/);
+    expect(res.body.missing_fields).toEqual([]);
+    expect(res.body.warnings).toEqual([]);
+  });
+
+  it("drops values that fail validation instead of fixing them", async () => {
+    const reportId = await draft({});
+    const stub = new StubVoice("something happened", { incident_time: "half past two", injury_level: "severe", location: "  Van  ", suggested_level: "C" });
+    const res = await record(voiceApp(stub), reportId);
+    expect(res.status).toBe(200);
+    expect(res.body.fields).toEqual({ location: "Van" });
+    expect(res.body.suggested_level).toBeNull();
+  });
+
+  it("does not keep injury details when the recording says no one was hurt", async () => {
+    const reportId = await draft({});
+    const stub = new StubVoice("no one was hurt", { injury_occurred: false, injury_level: "minor", injury_description: "none" });
+    const res = await record(voiceApp(stub), reportId);
+    expect(res.body.fields).toEqual({ injury_occurred: false });
+  });
+
+  it("adds a second recording to the transcript", async () => {
+    const reportId = await draft({});
+    await record(voiceApp(new StubVoice("First part.")), reportId);
+    const res = await record(voiceApp(new StubVoice("Second part.")), reportId);
+    expect(res.body.transcript).toBe("First part.\n\nSecond part.");
+  });
+
+  it("leaves the report untouched when speech fails", async () => {
+    const reportId = await draft({ location: "Kitchen" });
+    const res = await record(voiceApp(new StubVoice("", {}, "transcribe")), reportId);
+    expect(res.status).toBe(502);
+    expect(res.body.error.code).toBe("voice_failed");
+    const after = await request(app).get(`/reports/${reportId}`).set("Authorization", await as(w.staff));
+    expect(after.body.fields).toEqual({ location: "Kitchen" });
+    expect(after.body.transcript).toBeNull();
+  });
+
+  it("leaves the report untouched when extraction fails", async () => {
+    const reportId = await draft({});
+    const res = await record(voiceApp(new StubVoice("words", {}, "extract")), reportId);
+    expect(res.status).toBe(502);
+    const after = await request(app).get(`/reports/${reportId}`).set("Authorization", await as(w.staff));
+    expect(after.body.transcript).toBeNull();
+  });
+
+  it("says so when the recording is silent", async () => {
+    const reportId = await draft({});
+    const res = await record(voiceApp(new StubVoice("")), reportId);
+    expect(res.status).toBe(422);
+    expect(res.body.error.code).toBe("no_speech");
+  });
+
+  it("answers 503 when voice is not set up, with no pretend transcript", async () => {
+    const reportId = await draft({});
+    const res = await record(voiceApp(null), reportId);
+    expect(res.status).toBe(503);
+    expect(res.body.error.code).toBe("voice_unavailable");
+    const me = await request(voiceApp(null)).get("/me").set("Authorization", await as(w.staff));
+    expect(me.body.voice_enabled).toBe(false);
+  });
+
+  it("checks access before sending audio anywhere", async () => {
+    const reportId = await submitted();
+    const stub = new StubVoice("words");
+    expect((await record(voiceApp(stub), reportId)).status).toBe(404);
+    const other = await draft({});
+    expect((await record(voiceApp(stub), other, w.staff2)).status).toBe(404);
+    expect((await record(voiceApp(stub), other, w.supervisor)).status).toBe(403);
+    expect(stub.calls).toBe(0);
+  });
+
+  it("refuses a body that is not audio", async () => {
+    const reportId = await draft({});
+    const res = await request(voiceApp(new StubVoice("x"))).post(`/reports/${reportId}/recording`).set("Authorization", await as(w.staff)).send({ fields: {} });
+    expect(res.status).toBe(415);
+  });
+
+  it("writes the recording to the audit log", async () => {
+    const reportId = await draft({});
+    await record(voiceApp(new StubVoice("words")), reportId);
+    const rows = await q<{ action: string }>("SELECT action FROM audit_log WHERE report_id = $1 ORDER BY id", [reportId]);
+    expect(rows.map((r) => r.action)).toContain("report.record");
   });
 });

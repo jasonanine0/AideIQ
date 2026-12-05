@@ -22,6 +22,19 @@ const Env = z
 
     // Minutes before and after a scheduled shift that staff may still log in.
     SHIFT_GRACE_MINUTES: z.coerce.number().int().min(0).default(30),
+
+    // Voice reporting. Leave all five unset to run without it; the app then asks staff to type.
+    // AZURE_SPEECH_ENDPOINT is the resource endpoint, for example https://aideiq-speech.cognitiveservices.azure.com
+    AZURE_SPEECH_ENDPOINT: z.url().optional(),
+    AZURE_SPEECH_KEY: z.string().min(1).optional(),
+    // AZURE_OPENAI_ENDPOINT is the resource endpoint, for example https://aideiq.openai.azure.com
+    AZURE_OPENAI_ENDPOINT: z.url().optional(),
+    AZURE_OPENAI_KEY: z.string().min(1).optional(),
+    // Name of a deployment that supports structured outputs, such as gpt-4.1-mini.
+    AZURE_OPENAI_DEPLOYMENT: z.string().min(1).optional(),
+
+    // Longest recording the API accepts, in megabytes. Ten minutes of phone audio is well under 10.
+    MAX_RECORDING_MB: z.coerce.number().int().min(1).max(100).default(25),
   })
   .superRefine((env, ctx) => {
     const key = Buffer.from(env.DATA_ENCRYPTION_KEY, "base64");
@@ -30,6 +43,12 @@ const Env = z
     }
     if (env.AUTH_MODE === "entra" && (!env.ENTRA_TENANT_ID || !env.ENTRA_AUDIENCE)) {
       ctx.addIssue({ code: "custom", path: ["AUTH_MODE"], message: "entra mode needs ENTRA_TENANT_ID and ENTRA_AUDIENCE" });
+    }
+    const voiceKeys = ["AZURE_SPEECH_ENDPOINT", "AZURE_SPEECH_KEY", "AZURE_OPENAI_ENDPOINT", "AZURE_OPENAI_KEY", "AZURE_OPENAI_DEPLOYMENT"] as const;
+    const voiceSet = voiceKeys.filter((k) => env[k]);
+    if (voiceSet.length > 0 && voiceSet.length < voiceKeys.length) {
+      const missing = voiceKeys.filter((k) => !env[k]).join(", ");
+      ctx.addIssue({ code: "custom", path: ["AZURE_SPEECH_ENDPOINT"], message: `voice is half configured, also set ${missing}` });
     }
     if (env.AUTH_MODE === "dev") {
       if (env.NODE_ENV === "production") {
