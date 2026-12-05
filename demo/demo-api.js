@@ -8,9 +8,9 @@
   var CODE = /^[A-Z]{2}\d{3}$/;
   var HOUSE = "house-1";
   var USERS = [
-    { id: "u-sup", display_name: "Demo Supervisor", role: "supervisor" },
-    { id: "u-dsp1", display_name: "Demo DSP One", role: "staff" },
-    { id: "u-dsp2", display_name: "Demo DSP Two", role: "staff" },
+    { id: "u-sup", display_name: "Demo Supervisor", role: "supervisor", email: "supervisor@demo.aideiq.app" },
+    { id: "u-dsp1", display_name: "Demo DSP One", role: "staff", email: "dsp1@demo.aideiq.app" },
+    { id: "u-dsp2", display_name: "Demo DSP Two", role: "staff", email: "dsp2@demo.aideiq.app" },
   ];
   var CLIENTS = [
     { id: "c-ab", agency_client_id: "DEMO-001", initials: "A.B." },
@@ -125,11 +125,27 @@
       return found ? ok({ token: "demo." + found.id }) : fail(404, "not_found", "No such user");
     }
 
+    if (path === "/auth/login" && method === "POST") {
+      var who = USERS.find(function (u) { return u.email === String((body && body.email) || "").trim().toLowerCase(); });
+      var pw = who && ((s.passwords && s.passwords[who.id]) || "aideiq-demo-2026");
+      if (!who || !body || body.password !== pw) return fail(401, "bad_credentials", "That email and password don't match.");
+      return ok({ token: "demo." + who.id });
+    }
+
     var user = USERS.find(function (u) { return auth === "Bearer demo." + u.id; });
     if (!user) return fail(401, "unauthorized", "Sign in again");
 
     if (path === "/me") return ok({ id: user.id, role: user.role, display_name: user.display_name, residence_id: HOUSE, voice_enabled: false });
     if (path === "/clients") return ok({ clients: CLIENTS });
+    if (path === "/me/password" && method === "POST") {
+      var currentPw = (s.passwords && s.passwords[user.id]) || "aideiq-demo-2026";
+      if (!body || body.current_password !== currentPw) return fail(401, "bad_credentials", "Your current password isn't right.");
+      if (!body.new_password || body.new_password.length < 12) return fail(400, "invalid_request", "The new password needs at least 12 characters.");
+      s.passwords = s.passwords || {};
+      s.passwords[user.id] = body.new_password;
+      persist();
+      return ok({ ok: true });
+    }
     if (path === "/staff") {
       if (user.role !== "supervisor") return fail(403, "forbidden", "Not allowed");
       return ok({ staff: USERS.filter(function (u) { return u.role === "staff"; }).map(function (u) { return { id: u.id, display_name: u.display_name }; }) });

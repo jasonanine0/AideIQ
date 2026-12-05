@@ -2,13 +2,15 @@ import { createRemoteJWKSet, jwtVerify, SignJWT } from "jose";
 import type { Config } from "../config.js";
 
 // What a verified token tells us about the caller.
-export type Identity = { kind: "entra"; oid: string } | { kind: "dev"; userId: string };
+export type Identity = { kind: "entra"; oid: string } | { kind: "local"; userId: string };
 
 export interface TokenVerifier {
   verify(token: string): Promise<Identity>;
 }
 
-const DEV_ISSUER = "aideiq-dev";
+const LOCAL_ISSUER = "aideiq";
+// Long enough for a 12 hour shift. The app also signs out after 5 idle minutes.
+const LOCAL_TOKEN_LIFETIME = "13h";
 
 export function entraVerifier(tenantId: string, audience: string): TokenVerifier {
   const jwks = createRemoteJWKSet(new URL(`https://login.microsoftonline.com/${tenantId}/discovery/v2.0/keys`));
@@ -22,28 +24,36 @@ export function entraVerifier(tenantId: string, audience: string): TokenVerifier
   };
 }
 
-export function devVerifier(secret: string): TokenVerifier {
+// Tokens AideIQ signs itself, after an email and password sign in (or a demo sign in in dev mode).
+export function localVerifier(secret: string): TokenVerifier {
   const key = new TextEncoder().encode(secret);
   return {
     async verify(token) {
-      const { payload } = await jwtVerify(token, key, { issuer: DEV_ISSUER, algorithms: ["HS256"] });
+      const { payload } = await jwtVerify(token, key, { issuer: LOCAL_ISSUER, algorithms: ["HS256"] });
       if (typeof payload.sub !== "string") throw new Error("token has no sub claim");
-      return { kind: "dev", userId: payload.sub };
+      return { kind: "local", userId: payload.sub };
     },
   };
 }
 
-export async function issueDevToken(secret: string, userId: string): Promise<string> {
+export async function issueLocalToken(secret: string, userId: string): Promise<string> {
   return new SignJWT({})
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(userId)
-    .setIssuer(DEV_ISSUER)
+    .setIssuer(LOCAL_ISSUER)
     .setIssuedAt()
-    .setExpirationTime("8h")
+    .setExpirationTime(LOCAL_TOKEN_LIFETIME)
     .sign(new TextEncoder().encode(secret));
 }
 
+// Kept for the tests and the demo sign in.
+export const issueDevToken = issueLocalToken;
+
+export function localSecret(config: Config): string {
+  return config.AUTH_MODE === "dev" ? config.DEV_JWT_SECRET! : config.AUTH_JWT_SECRET!;
+}
+
 export function verifierFromConfig(config: Config): TokenVerifier {
-  if (config.AUTH_MODE === "dev") return devVerifier(config.DEV_JWT_SECRET!);
-  return entraVerifier(config.ENTRA_TENANT_ID!, config.ENTRA_AUDIENCE!);
+  if (config.AUTH_MODE === "entra") return entraVerifier(config.ENTRA_TENANT_ID!, config.ENTRA_AUDIENCE!);
+  return localVerifier(localSecret(config));
 }

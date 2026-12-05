@@ -1,6 +1,7 @@
 import { NavigationContainer, DefaultTheme } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { useSession } from "./auth/session";
+import { ChangePasswordScreen } from "./screens/ChangePasswordScreen";
 import { NewReportScreen } from "./screens/NewReportScreen";
 import { ReportScreen } from "./screens/ReportScreen";
 import { ReportsScreen } from "./screens/ReportsScreen";
@@ -16,11 +17,13 @@ export type Routes = {
   NewReport: undefined;
   Report: { id: string };
   Sent: { id: string; submittedAt: string };
+  Password: undefined;
 };
 
 export type SupervisorRoutes = {
   Queue: undefined;
   Review: { id: string };
+  Password: undefined;
 };
 
 const Stack = createNativeStackNavigator<Routes>();
@@ -45,6 +48,9 @@ export function RootNavigator() {
         <SupervisorStack.Navigator screenOptions={headerOptions}>
           <SupervisorStack.Screen name="Queue" component={ReviewQueueScreen} options={{ headerShown: false }} />
           <SupervisorStack.Screen name="Review" component={ReviewScreen} options={{ title: "Review" }} />
+          <SupervisorStack.Screen name="Password" options={{ title: "Password" }}>
+            {({ navigation }) => <ChangePasswordScreen onDone={() => navigation.goBack()} />}
+          </SupervisorStack.Screen>
         </SupervisorStack.Navigator>
       </NavigationContainer>
     );
@@ -57,6 +63,9 @@ export function RootNavigator() {
         <Stack.Screen name="NewReport" component={NewReportScreen} options={{ title: "New report" }} />
         <Stack.Screen name="Report" component={ReportScreen} options={{ title: "Report" }} />
         <Stack.Screen name="Sent" component={SentScreen} options={{ headerShown: false, gestureEnabled: false }} />
+        <Stack.Screen name="Password" options={{ title: "Password" }}>
+          {({ navigation }) => <ChangePasswordScreen onDone={() => navigation.goBack()} />}
+        </Stack.Screen>
       </Stack.Navigator>
     </NavigationContainer>
   );

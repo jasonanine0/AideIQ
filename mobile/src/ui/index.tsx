@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState, type ReactNode, type Ref } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -7,6 +7,7 @@ import {
   Text,
   TextInput,
   View,
+  type TextInputInstance,
   type TextInputProps,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -112,7 +113,7 @@ export function Field({ label, hint, error, needed, recorded, quote, children }:
   );
 }
 
-export function Input(props: TextInputProps & { invalid?: boolean }) {
+export function Input(props: TextInputProps & { invalid?: boolean; ref?: Ref<TextInputInstance> }) {
   const [focused, setFocused] = useState(false);
   const { invalid, style, multiline, ...rest } = props;
   return (

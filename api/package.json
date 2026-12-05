@@ -7,7 +7,8 @@
     "start": "tsx src/server.ts",
     "seed": "tsx src/db/seed.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "user:add": "tsx src/db/add-user.ts"
   },
   "dependencies": {
     "cors": "^2.8.6",

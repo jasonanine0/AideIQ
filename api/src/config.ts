@@ -15,8 +15,11 @@ const Env = z
     // Retired keys still needed to read older reports: "id:base64key,id:base64key".
     DATA_ENCRYPTION_OLD_KEYS: z.string().optional(),
 
-    // "entra" verifies Microsoft Entra ID tokens. "dev" issues local tokens for seeded demo users.
-    AUTH_MODE: z.enum(["entra", "dev"]).default("entra"),
+    // "password": staff sign in with email and password, run by AideIQ. No Microsoft account needed.
+    // "entra": Microsoft Entra ID sign in. "dev": password sign in plus one tap demo users, local only.
+    AUTH_MODE: z.enum(["password", "entra", "dev"]).default("password"),
+    // Signs AideIQ's own sign in tokens in password mode. At least 32 random characters.
+    AUTH_JWT_SECRET: z.string().optional(),
     ENTRA_TENANT_ID: z.string().optional(),
     ENTRA_AUDIENCE: z.string().optional(),
     DEV_JWT_SECRET: z.string().optional(),
@@ -39,6 +42,7 @@ const Env = z
 
     // Longest recording the API accepts, in megabytes. Ten minutes of phone audio is well under 10.
     RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(300),
+    LOGIN_ATTEMPTS_PER_15_MIN: z.coerce.number().int().min(1).default(20),
     RECORDINGS_PER_MINUTE: z.coerce.number().int().min(1).default(6),
 
     MAX_RECORDING_MB: z.coerce.number().int().min(1).max(100).default(25),
@@ -56,6 +60,9 @@ const Env = z
     if (voiceSet.length > 0 && voiceSet.length < voiceKeys.length) {
       const missing = voiceKeys.filter((k) => !env[k]).join(", ");
       ctx.addIssue({ code: "custom", path: ["AZURE_SPEECH_ENDPOINT"], message: `voice is half configured, also set ${missing}` });
+    }
+    if (env.AUTH_MODE === "password" && (!env.AUTH_JWT_SECRET || env.AUTH_JWT_SECRET.length < 32)) {
+      ctx.addIssue({ code: "custom", path: ["AUTH_JWT_SECRET"], message: "password mode needs a secret of at least 32 characters" });
     }
     if (env.AUTH_MODE === "dev") {
       if (env.NODE_ENV === "production") {

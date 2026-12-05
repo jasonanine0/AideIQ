@@ -14,7 +14,13 @@ npm run seed                # made up agency, house, 3 users, 2 clients
 npm run dev
 ```
 
-Get a demo token, then call the API with it:
+The seed prints three demo accounts that share the password `aideiq-demo-2026`. Sign in with one:
+
+```bash
+curl -s localhost:4000/auth/login -H 'content-type: application/json' -d '{"email":"dsp1@demo.aideiq.app","password":"aideiq-demo-2026"}'
+```
+
+Or get a demo token by user id:
 
 ```bash
 curl -s localhost:4000/dev/token -H 'content-type: application/json' -d '{"user_id":"<id from seed output>"}'
@@ -99,9 +105,30 @@ npm run typecheck
 | GET | `/reports/:id/pdf` | supervisor | the approved report as a one page PDF (more pages if the account is long), named by agency client ID and date, never initials |
 | POST | `/dev/token` | dev mode only | token for a seeded user |
 
+## Sign in
+
+Three ways, set by `AUTH_MODE`:
+
+| Mode | Who it's for | How people sign in |
+|---|---|---|
+| `password` (default) | An agency without Microsoft | Work email and password, run by AideIQ |
+| `entra` | An agency on Microsoft 365 | Microsoft sign in |
+| `dev` | Your own machine | Email and password, plus one tap demo accounts |
+
+Passwords are hashed with scrypt and never stored. After 5 wrong tries an account locks for 15 minutes, and each address gets 20 tries per 15 minutes across all accounts. A wrong email and a wrong password get the same answer, so the form can't be used to find accounts. Every sign in, miss and lock is in the audit log.
+
+Create a real account and get a temporary password to hand over:
+
+```bash
+npm run user:add                     # lists residences
+npm run user:add -- --email jane@agency.org --name "Jane Doe" --role staff --residence <id>
+```
+
+People change their password from the app.
+
 ## Before real client data
 
-1. Switch `AUTH_MODE=entra` and set `ENTRA_TENANT_ID` and `ENTRA_AUDIENCE`. Link each user's Entra object ID in `users.entra_oid`.
+1. Set `AUTH_MODE=password` with a strong `AUTH_JWT_SECRET` (or `entra` for a Microsoft agency), and create real accounts with `npm run user:add`.
 2. Keep `DATA_ENCRYPTION_KEY` in Azure Key Vault, not in a file.
 3. Check the levels and codes in `src/reports/fields.ts` against the current edition of NJ DDD Circular #14.
 4. Confirm the agency's Azure subscription is covered by Microsoft's HIPAA business associate agreement before voice is used with real incidents.

@@ -65,6 +65,8 @@ export function api(token: string) {
       request<Report>(`/reports/${id}`, { method: "PATCH", token, body: { fields } }),
     submit: (id: string) => request<SubmitReceipt>(`/reports/${id}/submit`, { method: "POST", token }),
     record: (id: string, uri: string) => uploadRecording(token, id, uri),
+    changePassword: (current: string, next: string) =>
+      request<{ ok: true }>("/me/password", { method: "POST", token, body: { current_password: current, new_password: next } }),
     // Supervisor only.
     pdf: (id: string) => downloadReportPdf(token, id),
     staff: () => request<{ staff: StaffMember[] }>("/staff", { token }).then((r) => r.staff),
@@ -74,6 +76,11 @@ export function api(token: string) {
   };
 }
 export type Api = ReturnType<typeof api>;
+
+export const auth = {
+  login: (email: string, password: string) =>
+    request<{ token: string }>("/auth/login", { method: "POST", body: { email, password } }).then((r) => r.token),
+};
 
 export const devAuth = {
   users: () => request<{ users: DemoUser[] }>("/dev/users").then((r) => r.users),

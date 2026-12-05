@@ -22,7 +22,8 @@ npm run typecheck # strict, unused code is an error
 
 | Screen | What it does |
 |---|---|
-| Sign in | Lists demo users from an API running in dev mode. Shows why you were signed out: idle, expired, or off shift. |
+| Sign in | Work email and password. Wrong details, a locked account and the reason you were signed out (idle, expired, off shift) each get a plain message. Against a server in dev mode, one tap demo accounts show below. |
+| Change password | From the home screen. At least 12 characters. |
 | Incident reports | Reports sent back to you, with the supervisor's reason, then your drafts. Submitted reports are not shown. |
 | Who was involved? | Clients in your own house, by initials and agency ID. |
 | Incident report | Record what happened in your own words, and the answers fill in, each marked "From recording" until you change it. Or type them: when, what happened, what you did, injury, guardian. Saves automatically about a second after you stop typing, and again when you leave. Tapping Send lists any unanswered questions in plain words instead of sending. Warns when the guardian has not been told within 2 hours. |
@@ -42,7 +43,7 @@ npm run typecheck # strict, unused code is an error
 
 ## Not in this build yet
 
-1. Microsoft Entra sign in. Against a server not in dev mode, the sign in screen says so rather than showing a button that does nothing.
+1. Microsoft Entra sign in, for agencies that want it. Email and password works without it.
 2. Witnesses and the "who else was notified" list. The API accepts them; the form does not ask yet.
 
 ## Layout

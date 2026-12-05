@@ -9,7 +9,11 @@ export type AuditAction =
   | "report.submit"
   | "report.return"
   | "report.approve"
-  | "report.export";
+  | "report.export"
+  | "auth.login"
+  | "auth.failed"
+  | "auth.locked"
+  | "auth.password_changed";
 
 // Pass the transaction client when the audit row must commit or roll back with the change itself.
 export async function audit(

@@ -127,6 +127,7 @@ export function ReviewQueueScreen({ navigation }: NativeStackScreenProps<Supervi
             </Section>
           ) : null}
 
+          <Button kind="quiet" label="Change password" onPress={() => navigation.navigate("Password")} />
           <Button kind="quiet" label="Sign out" onPress={() => void signOut()} />
         </View>
       </ScrollView>

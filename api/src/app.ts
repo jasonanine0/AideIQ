@@ -4,7 +4,8 @@ import express from "express";
 import helmet from "helmet";
 import { z } from "zod";
 import { authenticate, requireRole } from "./auth/middleware.js";
-import { issueDevToken, verifierFromConfig, type TokenVerifier } from "./auth/tokens.js";
+import { authRouter, passwordRouter } from "./auth/routes.js";
+import { issueDevToken, localSecret, verifierFromConfig, type TokenVerifier } from "./auth/tokens.js";
 import { oldKeys, type Config } from "./config.js";
 import { FieldCipher } from "./crypto.js";
 import type { Db } from "./db/pool.js";
@@ -54,13 +55,19 @@ export function createApp(
     // Lets the demo sign in screen list the seeded users. Never mounted outside dev mode.
     app.get("/dev/users", async (_req, res) => {
       const { rows } = await db.query(
-        "SELECT id, display_name, role FROM users WHERE active ORDER BY role DESC, display_name",
+        "SELECT id, display_name, role, email FROM users WHERE active ORDER BY role DESC, display_name",
       );
       res.json({ users: rows });
     });
   }
 
   const auth = authenticate(db, verifier, config.SHIFT_GRACE_MINUTES);
+
+  // Email and password sign in. Not mounted when the agency signs in with Microsoft.
+  if (config.AUTH_MODE !== "entra") {
+    app.use("/auth", authRouter(db, localSecret(config), config.LOGIN_ATTEMPTS_PER_15_MIN));
+    app.use("/me/password", auth, passwordRouter(db));
+  }
 
   app.get("/me", auth, (req, res) => {
     const u = req.user!;
