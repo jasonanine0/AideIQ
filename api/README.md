@@ -71,6 +71,7 @@ npm run typecheck
 |---|---|
 | Staff only file reports for clients in their own house | `POST /reports` |
 | Staff can only log in during a scheduled shift (plus `SHIFT_GRACE_MINUTES`) | `src/auth/middleware.ts` |
+| Staff can only use the app within a set distance of their house, once a supervisor sets its location. The phone's location is checked on each request and never stored. | `src/auth/geofence.ts` |
 | Staff see their own drafts and returned reports, nothing else | `canView` in `src/reports/routes.ts` |
 | Once submitted, a report disappears from the staff view | same |
 | Supervisors see their own house only, never drafts | same |
@@ -94,6 +95,9 @@ npm run typecheck
 | GET | `/me` | signed in | current user, and whether voice is on |
 | GET | `/clients` | signed in | clients in your house |
 | GET | `/staff` | supervisor | staff in your house |
+| GET | `/residence` | supervisor | your house, its location and radius |
+| PUT | `/residence/location` | supervisor | set the house location from where you stand `{ latitude, longitude, accuracy_m, radius_m }` |
+| DELETE | `/residence/location` | supervisor | turn the location check off |
 | POST | `/reports` | staff | new draft `{ client_id, fields?, transcript? }` |
 | GET | `/reports?status=` | signed in | list what you are allowed to see |
 | GET | `/reports/:id` | signed in | one report |

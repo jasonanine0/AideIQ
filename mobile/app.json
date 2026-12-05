@@ -9,7 +9,8 @@
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "NSMicrophoneUsageDescription": "AideIQ records your incident account so it can fill in the report for you to check."
+        "NSMicrophoneUsageDescription": "AideIQ records your incident account so it can fill in the report for you to check.",
+        "NSLocationWhenInUseUsageDescription": "AideIQ checks you're at your house before you can file a report. Your location is never stored."
       }
     },
     "android": {
@@ -30,6 +31,12 @@
         {
           "microphonePermission": "AideIQ records your incident account so it can fill in the report for you to check.",
           "recordAudioAndroid": true
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "AideIQ checks you're at your house before you can file a report. Your location is never stored."
         }
       ]
     ]

@@ -2,19 +2,22 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AppState, View } from "react-native";
 import { api, ApiError, type Api } from "../api/client";
 import type { Me } from "../api/types";
+import { forgetLocation } from "./location";
 import { tokenStore } from "./storage";
 
 export const IDLE_LIMIT_MS = 5 * 60_000;
 
+export type SignOutReason = "idle" | "expired" | "off_shift" | "off_site";
+
 type State =
   | { kind: "loading" }
-  | { kind: "signed_out"; reason?: "idle" | "expired" | "off_shift" }
+  | { kind: "signed_out"; reason?: SignOutReason }
   | { kind: "signed_in"; me: Me; api: Api };
 
 type Session = {
   state: State;
   signIn: (token: string) => Promise<void>;
-  signOut: (reason?: "idle" | "expired" | "off_shift") => Promise<void>;
+  signOut: (reason?: SignOutReason) => Promise<void>;
   // Screens call this when the API says the session is no longer valid.
   handleAuthError: (e: unknown) => boolean;
 };
@@ -25,8 +28,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const lastActive = useRef(Date.now());
 
-  const signOut = useCallback(async (reason?: "idle" | "expired" | "off_shift") => {
+  const signOut = useCallback(async (reason?: SignOutReason) => {
     await tokenStore.clear();
+    forgetLocation();
     setState({ kind: "signed_out", reason });
   }, []);
 
@@ -51,6 +55,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (!(e instanceof ApiError)) return false;
       if (e.status === 401) void signOut("expired");
       else if (e.code === "off_shift") void signOut("off_shift");
+      else if (e.code === "off_site") void signOut("off_site");
       else return false;
       return true;
     },

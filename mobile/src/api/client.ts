@@ -1,6 +1,7 @@
+import { LOCATION_CODES, LocationDenied, locationHeaders } from "../auth/location";
 import { downloadReportPdf } from "../report/pdf";
 import { uploadRecording } from "../report/recording";
-import type { Client, DemoUser, Level, Me, Report, ReportFields, StaffMember, SubmitReceipt } from "./types";
+import type { Client, DemoUser, House, Level, Me, Report, ReportFields, StaffMember, SubmitReceipt } from "./types";
 
 export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:4000";
 
@@ -24,7 +25,30 @@ const TIMEOUT_MS = 15_000;
 
 type Options = { method?: string; body?: unknown; token?: string | null };
 
-export async function request<T>(path: string, { method = "GET", body, token }: Options = {}): Promise<T> {
+export async function request<T>(path: string, options: Options = {}): Promise<T> {
+  try {
+    return await send<T>(path, options, await where(false));
+  } catch (e) {
+    // The house checks location: take a reading (asking permission the first time) and try once more.
+    if (e instanceof ApiError && LOCATION_CODES.has(e.code) && options.token) {
+      return send<T>(path, options, await where(true));
+    }
+    throw e;
+  }
+}
+
+async function where(force: boolean): Promise<Record<string, string>> {
+  try {
+    return await locationHeaders(force);
+  } catch (e) {
+    if (e instanceof LocationDenied) {
+      throw new ApiError(403, "location_denied", "AideIQ needs your location to check you're at the house. Turn on location for AideIQ in Settings.");
+    }
+    throw new ApiError(403, "location_unclear", "Your phone couldn't find where you are. Step near a window and try again.");
+  }
+}
+
+async function send<T>(path: string, { method = "GET", body, token }: Options, extra: Record<string, string>): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   let res: Response;
@@ -36,6 +60,7 @@ export async function request<T>(path: string, { method = "GET", body, token }: 
         Accept: "application/json",
         ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(token ? extra : {}),
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
@@ -68,6 +93,10 @@ export function api(token: string) {
     changePassword: (current: string, next: string) =>
       request<{ ok: true }>("/me/password", { method: "POST", token, body: { current_password: current, new_password: next } }),
     // Supervisor only.
+    house: () => request<House>("/residence", { token }),
+    setHouseLocation: (latitude: number, longitude: number, accuracy_m: number, radius_m = 150) =>
+      request<House>("/residence/location", { method: "PUT", token, body: { latitude, longitude, accuracy_m: Math.round(accuracy_m), radius_m } }),
+    clearHouseLocation: () => request<House>("/residence/location", { method: "DELETE", token }),
     pdf: (id: string) => downloadReportPdf(token, id),
     staff: () => request<{ staff: StaffMember[] }>("/staff", { token }).then((r) => r.staff),
     sendBack: (id: string, reason: string) => request<Report>(`/reports/${id}/return`, { method: "POST", token, body: { reason } }),

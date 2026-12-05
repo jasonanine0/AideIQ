@@ -283,6 +283,47 @@ describe("supervisor", () => {
   });
 });
 
+describe("house location", () => {
+  const AT_HOUSE = "40.7960,-74.3150,15";
+  const AT_HOME = "40.7357,-74.1724,10";
+  const setHouse = () => db.query("UPDATE residences SET latitude = 40.7959, longitude = -74.3149 WHERE id = $1", [w.houseA]);
+
+  it("doesn't check anything until the house has a location", async () => {
+    expect((await request(app).get("/me").set("Authorization", await as(w.staff))).status).toBe(200);
+  });
+
+  it("lets staff in at the house and keeps them out from home", async () => {
+    await setHouse();
+    const me = await request(app).get("/me").set("Authorization", await as(w.staff)).set("X-AideIQ-Location", AT_HOUSE);
+    expect(me.status).toBe(200);
+    expect(me.body.location_required).toBe(true);
+    const away = await request(app).get("/reports").set("Authorization", await as(w.staff)).set("X-AideIQ-Location", AT_HOME);
+    expect(away.status).toBe(403);
+    expect(away.body.error.code).toBe("off_site");
+    expect(away.body.error.message).toMatch(/You can only use AideIQ at House A\. You're about \d/);
+    const none = await request(app).get("/reports").set("Authorization", await as(w.staff));
+    expect(none.body.error.code).toBe("location_needed");
+  });
+
+  it("doesn't limit supervisors to the house", async () => {
+    await setHouse();
+    expect((await request(app).get("/reports").set("Authorization", await as(w.supervisor))).status).toBe(200);
+  });
+
+  it("lets a supervisor set the house location from where they stand", async () => {
+    const sup = await as(w.supervisor);
+    const rough = await request(app).put("/residence/location").set("Authorization", sup).send({ latitude: 40.8, longitude: -74.3, accuracy_m: 400 });
+    expect(rough.status).toBe(400);
+    const set = await request(app).put("/residence/location").set("Authorization", sup).send({ latitude: 40.7959, longitude: -74.3149, accuracy_m: 12, radius_m: 200 });
+    expect(set.body).toMatchObject({ latitude: 40.7959, longitude: -74.3149, radius_m: 200 });
+    expect((await request(app).put("/residence/location").set("Authorization", await as(w.staff)).set("X-AideIQ-Location", AT_HOUSE).send({ latitude: 1, longitude: 1, accuracy_m: 5 })).status).toBe(403);
+    const cleared = await request(app).delete("/residence/location").set("Authorization", sup);
+    expect(cleared.body.latitude).toBeNull();
+    const actions = (await q<{ action: string }>("SELECT action FROM audit_log WHERE user_id = $1", [w.supervisor])).map((r) => r.action);
+    expect(actions).toEqual(expect.arrayContaining(["residence.location_set", "residence.location_cleared"]));
+  });
+});
+
 describe("staff list", () => {
   it("gives supervisors the staff in their own house only", async () => {
     const res = await request(app).get("/staff").set("Authorization", await as(w.supervisor));

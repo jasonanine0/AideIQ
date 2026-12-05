@@ -10,6 +10,7 @@ import { oldKeys, type Config } from "./config.js";
 import { FieldCipher } from "./crypto.js";
 import type { Db } from "./db/pool.js";
 import { HttpError, errorHandler } from "./errors.js";
+import { audit } from "./audit.js";
 import { reportsRouter } from "./reports/routes.js";
 import { voiceFromConfig, type VoiceService } from "./voice/azure.js";
 
@@ -71,7 +72,15 @@ export function createApp(
 
   app.get("/me", auth, (req, res) => {
     const u = req.user!;
-    res.json({ id: u.id, role: u.role, display_name: u.displayName, residence_id: u.residenceId, voice_enabled: voice !== null });
+    res.json({
+      id: u.id,
+      role: u.role,
+      display_name: u.displayName,
+      residence_id: u.residenceId,
+      house_name: u.houseName,
+      location_required: u.locationRequired,
+      voice_enabled: voice !== null,
+    });
   });
 
   // Clients in the caller's own residence, for the "who was involved" picker.
@@ -81,6 +90,34 @@ export function createApp(
       [req.user!.residenceId],
     );
     res.json({ clients: rows });
+  });
+
+  // The supervisor's house and its location check. Set it standing at the house; staff
+  // then have to be within the radius to use the app. DELETE turns the check off.
+  const HouseLocation = z.object({
+    latitude: z.number().min(-90).max(90),
+    longitude: z.number().min(-180).max(180),
+    radius_m: z.number().int().min(50).max(2000).default(150),
+    accuracy_m: z.number().min(0).max(100, "Location isn't precise enough to set the house. Step outside or near a window and try again."),
+  }).strict();
+  const house = async (id: string) =>
+    (await db.query("SELECT id, name, latitude, longitude, geofence_radius_m AS radius_m FROM residences WHERE id = $1", [id])).rows[0];
+  app.get("/residence", auth, requireRole("supervisor"), async (req, res) => {
+    res.json(await house(req.user!.residenceId));
+  });
+  app.put("/residence/location", auth, requireRole("supervisor"), async (req, res) => {
+    const body = HouseLocation.safeParse(req.body);
+    if (!body.success) throw new HttpError(400, "invalid_request", body.error.issues[0]?.message ?? "Invalid location");
+    await db.query("UPDATE residences SET latitude = $2, longitude = $3, geofence_radius_m = $4 WHERE id = $1", [
+      req.user!.residenceId, body.data.latitude, body.data.longitude, body.data.radius_m,
+    ]);
+    await audit(db, { userId: req.user!.id, action: "residence.location_set", ip: req.ip });
+    res.json(await house(req.user!.residenceId));
+  });
+  app.delete("/residence/location", auth, requireRole("supervisor"), async (req, res) => {
+    await db.query("UPDATE residences SET latitude = NULL, longitude = NULL WHERE id = $1", [req.user!.residenceId]);
+    await audit(db, { userId: req.user!.id, action: "residence.location_cleared", ip: req.ip });
+    res.json(await house(req.user!.residenceId));
   });
 
   // Staff in the supervisor's own residence, so the review list can say who sent each report.

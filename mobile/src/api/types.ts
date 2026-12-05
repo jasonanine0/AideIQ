@@ -53,7 +53,16 @@ export type Report = {
   updated_at: string;
 };
 
-export type Me = { id: string; role: Role; display_name: string; residence_id: string; voice_enabled: boolean };
+export type Me = {
+  id: string;
+  role: Role;
+  display_name: string;
+  residence_id: string;
+  house_name: string;
+  location_required: boolean;
+  voice_enabled: boolean;
+};
+export type House = { id: string; name: string; latitude: number | null; longitude: number | null; radius_m: number };
 export type Client = { id: string; agency_client_id: string; initials: string };
 export type DemoUser = { id: string; display_name: string; role: Role; email: string | null };
 export type SubmitReceipt = { id: string; status: "submitted"; submitted_at: string };

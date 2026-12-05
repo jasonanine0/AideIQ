@@ -11,6 +11,7 @@ const REASONS = {
   idle: "You were signed out after 5 minutes without activity.",
   expired: "Your session ended. Sign in again.",
   off_shift: "You can only use AideIQ during your scheduled shift.",
+  off_site: "You were signed out because you left the house. AideIQ only works on site.",
 } as const;
 
 // Only offered by a server running in dev mode, whose accounts are all made up.

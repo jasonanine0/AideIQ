@@ -2,6 +2,7 @@ import { IOSOutputFormat, AudioQuality, type RecordingOptions } from "expo-audio
 import { FileSystemUploadType, uploadAsync } from "expo-file-system/legacy";
 import { Platform } from "react-native";
 import { API_URL, ApiError } from "../api/client";
+import { locationHeaders } from "../auth/location";
 import type { Report } from "../api/types";
 
 // Speech recognition works best on 16 kHz mono. Each platform uses a format Azure
@@ -45,7 +46,7 @@ const UPLOAD_TIMEOUT_MS = 3 * 60_000;
 // so a failed upload can be retried without recording again.
 export async function uploadRecording(token: string, reportId: string, uri: string): Promise<RecordingResult> {
   const url = `${API_URL}/reports/${reportId}/recording`;
-  const headers = { Authorization: `Bearer ${token}`, "Content-Type": recordingMimeType(), Accept: "application/json" };
+  const headers = { Authorization: `Bearer ${token}`, "Content-Type": recordingMimeType(), Accept: "application/json", ...(await locationHeaders().catch(() => ({}))) };
 
   let status: number;
   let text: string;

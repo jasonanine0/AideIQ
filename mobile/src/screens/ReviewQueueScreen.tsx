@@ -10,6 +10,7 @@ import type { SupervisorRoutes } from "../navigation";
 import { formatWhen } from "../report/questions";
 import { color, space, type } from "../theme";
 import { ClipboardCheck, ClipboardList, KeyRound, LogOut, Undo2 } from "lucide-react-native";
+import { HouseLocationCard } from "./HouseLocationCard";
 import { AppHeader, Badge, Button, List, Notice, Row, Stat } from "../ui";
 
 const RECENT_APPROVED = 10;
@@ -157,6 +158,8 @@ export function ReviewQueueScreen({ navigation }: NativeStackScreenProps<Supervi
               </List>
             </>
           ) : null}
+
+          {reports ? <HouseLocationCard /> : null}
 
           <View style={{ flexDirection: "row", gap: space.sm, marginTop: space.sm }}>
             <View style={{ flex: 1 }}>

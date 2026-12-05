@@ -116,7 +116,17 @@
     return false;
   }
 
-  function route(method, path, body, auth) {
+  function distanceM(aLat, aLng, bLat, bLng) {
+    var rad = function (d) { return (d * Math.PI) / 180; };
+    var h = Math.pow(Math.sin(rad(bLat - aLat) / 2), 2) + Math.cos(rad(aLat)) * Math.cos(rad(bLat)) * Math.pow(Math.sin(rad(bLng - aLng) / 2), 2);
+    return 2 * 6371000 * Math.asin(Math.sqrt(h));
+  }
+  function houseView(s) {
+    var h = s.house || {};
+    return { id: HOUSE, name: "Maple House (demo)", latitude: h.lat == null ? null : h.lat, longitude: h.lng == null ? null : h.lng, radius_m: h.radius || 150 };
+  }
+
+  function route(method, path, body, auth, where) {
     var s = load();
     if (path === "/health") return ok({ ok: true });
     if (path === "/dev/users" && method === "GET") return ok({ users: USERS });
@@ -135,8 +145,32 @@
     var user = USERS.find(function (u) { return auth === "Bearer demo." + u.id; });
     if (!user) return fail(401, "unauthorized", "Sign in again");
 
+    // Same rule as the real server: staff must be at the house once its location is set.
+    if (user.role === "staff" && s.house && s.house.lat != null) {
+      var parts = String(where || "").split(",").map(Number);
+      if (parts.length !== 3 || parts.some(isNaN)) return fail(403, "location_needed", "AideIQ needs your location to check you're at Maple House (demo).");
+      if (parts[2] > 500) return fail(403, "location_unclear", "Your phone can't pin down where you are.");
+      var d = distanceM(parts[0], parts[1], s.house.lat, s.house.lng);
+      if (d - Math.min(parts[2], 100) > s.house.radius) {
+        var far = d < 1000 ? "about " + Math.round(d / 10) * 10 + " meters" : "about " + (d / 1609.34).toFixed(1) + " miles";
+        return fail(403, "off_site", "You can only use AideIQ at Maple House (demo). You're " + far + " away.");
+      }
+    }
+
     if (path === "/me") return ok({ id: user.id, role: user.role, display_name: user.display_name, residence_id: HOUSE, voice_enabled: false });
     if (path === "/clients") return ok({ clients: CLIENTS });
+    if (path === "/residence" || path === "/residence/location") {
+      if (user.role !== "supervisor") return fail(403, "forbidden", "Not allowed");
+      if (method === "PUT") {
+        if (!body || body.accuracy_m > 100) return fail(400, "invalid_request", "Location isn't precise enough to set the house.");
+        s.house = { lat: body.latitude, lng: body.longitude, radius: body.radius_m || 150 };
+        persist();
+      } else if (method === "DELETE") {
+        s.house = null;
+        persist();
+      }
+      return ok(houseView(s));
+    }
     if (path === "/me/password" && method === "POST") {
       var currentPw = (s.passwords && s.passwords[user.id]) || "aideiq-demo-2026";
       if (!body || body.current_password !== currentPw) return fail(401, "bad_credentials", "Your current password isn't right.");
@@ -225,7 +259,8 @@
     var body = null;
     try { body = init.body ? JSON.parse(init.body) : null; } catch (e) {}
     var res;
-    try { res = route((init.method || "GET").toUpperCase(), url.slice(BASE.length), body, auth); }
+    var where = headers["X-AideIQ-Location"] || headers["x-aideiq-location"];
+    try { res = route((init.method || "GET").toUpperCase(), url.slice(BASE.length), body, auth, where); }
     catch (e) { res = fail(500, "internal", "Something went wrong"); }
     return new Promise(function (resolve) {
       setTimeout(function () {
