@@ -1,5 +1,6 @@
 import { NavigationContainer, DefaultTheme } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
+import type { Shift } from "./api/types";
 import { useSession } from "./auth/session";
 import { ChangePasswordScreen } from "./screens/ChangePasswordScreen";
 import { NewReportScreen } from "./screens/NewReportScreen";
@@ -8,6 +9,8 @@ import { ReportsScreen } from "./screens/ReportsScreen";
 import { ReviewQueueScreen } from "./screens/ReviewQueueScreen";
 import { ReviewScreen } from "./screens/ReviewScreen";
 import { SentScreen } from "./screens/SentScreen";
+import { ShiftScreen } from "./screens/ShiftScreen";
+import { ShiftsScreen } from "./screens/ShiftsScreen";
 import { SignInScreen } from "./screens/SignInScreen";
 import { color, font } from "./theme";
 import { Loading } from "./ui";
@@ -23,6 +26,9 @@ export type Routes = {
 export type SupervisorRoutes = {
   Queue: undefined;
   Review: { id: string };
+  Shifts: undefined;
+  // No shift means a new one.
+  Shift: { shift?: Shift };
   Password: undefined;
 };
 
@@ -54,6 +60,8 @@ export function RootNavigator() {
         <SupervisorStack.Navigator screenOptions={headerOptions}>
           <SupervisorStack.Screen name="Queue" component={ReviewQueueScreen} options={{ headerShown: false }} />
           <SupervisorStack.Screen name="Review" component={ReviewScreen} options={{ title: "Review" }} />
+          <SupervisorStack.Screen name="Shifts" component={ShiftsScreen} options={{ title: "Shifts" }} />
+          <SupervisorStack.Screen name="Shift" component={ShiftScreen} options={({ route }) => ({ title: route.params?.shift ? "Change shift" : "New shift" })} />
           <SupervisorStack.Screen name="Password" options={{ title: "Password" }}>
             {({ navigation }) => <ChangePasswordScreen onDone={() => navigation.goBack()} />}
           </SupervisorStack.Screen>

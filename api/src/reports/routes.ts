@@ -4,7 +4,7 @@ import { z } from "zod";
 import { audit } from "../audit.js";
 import { requireRole, type AuthUser } from "../auth/middleware.js";
 import type { FieldCipher } from "../crypto.js";
-import type { Db } from "../db/pool.js";
+import { inTransaction, type Db } from "../db/pool.js";
 import { HttpError, notFound } from "../errors.js";
 import { VoiceError, type VoiceService } from "../voice/azure.js";
 import { fillBlanks, toFields } from "../voice/extract.js";
@@ -117,20 +117,7 @@ export function reportsRouter(db: Db, cipher: FieldCipher, voice: VoiceOptions =
     };
   };
 
-  async function inTx<T>(fn: (tx: PoolClient) => Promise<T>): Promise<T> {
-    const tx = await db.connect();
-    try {
-      await tx.query("BEGIN");
-      const out = await fn(tx);
-      await tx.query("COMMIT");
-      return out;
-    } catch (err) {
-      await tx.query("ROLLBACK");
-      throw err;
-    } finally {
-      tx.release();
-    }
-  }
+  const inTx = <T>(fn: (tx: PoolClient) => Promise<T>) => inTransaction(db, fn);
 
   // Locks the row for the rest of the transaction. Returns 404 for anything the caller
   // may not see, so the API never confirms that someone else's report exists.

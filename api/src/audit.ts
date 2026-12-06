@@ -15,17 +15,22 @@ export type AuditAction =
   | "auth.locked"
   | "auth.password_changed"
   | "residence.location_set"
-  | "residence.location_cleared";
+  | "residence.location_cleared"
+  | "shift.added"
+  | "shift.changed"
+  | "shift.ended_early"
+  | "shift.removed";
 
 // Pass the transaction client when the audit row must commit or roll back with the change itself.
 export async function audit(
   db: Db | PoolClient,
-  entry: { userId: string; action: AuditAction; reportId?: string; ip?: string },
+  entry: { userId: string; action: AuditAction; reportId?: string; subjectUserId?: string; ip?: string },
 ): Promise<void> {
-  await db.query("INSERT INTO audit_log (user_id, action, report_id, ip) VALUES ($1, $2, $3, $4)", [
+  await db.query("INSERT INTO audit_log (user_id, action, report_id, subject_user_id, ip) VALUES ($1, $2, $3, $4, $5)", [
     entry.userId,
     entry.action,
     entry.reportId ?? null,
+    entry.subjectUserId ?? null,
     entry.ip ?? null,
   ]);
 }

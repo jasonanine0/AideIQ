@@ -61,9 +61,14 @@ export type Me = {
   house_name: string;
   location_required: boolean;
   voice_enabled: boolean;
+  // Minutes either side of a shift that staff may still sign in.
+  shift_grace_minutes: number;
 };
 export type House = { id: string; name: string; latitude: number | null; longitude: number | null; radius_m: number };
 export type Client = { id: string; agency_client_id: string; initials: string };
 export type DemoUser = { id: string; display_name: string; role: Role; email: string | null };
 export type SubmitReceipt = { id: string; status: "submitted"; submitted_at: string };
 export type StaffMember = { id: string; display_name: string };
+export type Shift = { id: string; user_id: string; display_name: string; starts_at: string; ends_at: string };
+// Removing a shift that hasn't started deletes it. One under way is ended now and returned.
+export type ShiftRemoval = { removed: true; shift: null } | { removed: false; shift: Shift };

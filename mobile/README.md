@@ -29,6 +29,8 @@ npm run typecheck # strict, unused code is an error
 | Incident report | Record what happened in your own words, and the answers fill in, each marked "From recording" until you change it. Or type them: when, what happened, what you did, injury, guardian. Saves automatically about a second after you stop typing, and again when you leave. Tapping Send lists any unanswered questions in plain words instead of sending. Warns when the guardian has not been told within 2 hours. |
 | Sent | Confirmation and a reference number. |
 | Reports to review (supervisor) | Reports waiting for review, oldest first, flagged for a missing or late guardian call, injuries and 911 calls. Then reports sent back and recent approvals. |
+| Staff shifts (supervisor) | From "Manage shifts" on the review list, which also says who is on now. The next two weeks of shifts, grouped by day. |
+| Shift (supervisor) | Add a shift for someone in the house: Today, Tomorrow or another day, and 7 to 3, 3 to 11 or 11 to 7 in one tap, or typed times. An end before the start runs past midnight. A shift under way can only have its end changed, and removing it ends it now so the record stays. Removing takes a second tap. Overlaps are refused with the shift that's in the way. |
 | Review (supervisor) | Staff's answers read only, with the recording transcript if there is one. The supervisor enters the Circular #14 code, picks the level (the recording's suggestion is shown, never preselected), and records the guardian call if staff didn't. Approve locks it, and approved reports have Download PDF (share sheet on a phone, a normal download in a browser). Send back asks for a note that staff see at the top of the report. |
 
 ## Design
@@ -61,6 +63,7 @@ src/report/WhenInput    date and time entry
 src/report/RecordPanel  record, send, retry, and the result message
 src/report/recording.ts recording format per platform and upload
 src/report/diff.ts      what changed since the last save
+src/shifts/times.ts     shift times, overnights and day labels
 src/screens/            one file per screen
 src/ui/                 buttons, fields, choices, notices, lists
 src/theme.ts            colours, spacing, type sizes
@@ -68,4 +71,4 @@ src/theme.ts            colours, spacing, type sizes
 
 ## Testing in a browser
 
-`../e2e/staff_flow.py` types a full report. `../e2e/supervisor_flow.py` then approves one, sends one back, and fills in a missing guardian call. `../e2e/voice_flow.py` records with Chrome's fake microphone against an API pointed at `../e2e/fake-azure.mjs`, a local stand in that answers in Azure's documented format. It is for tests only; the API has no pretend mode.
+`../e2e/staff_flow.py` types a full report. `../e2e/supervisor_flow.py` then approves one, sends one back, and fills in a missing guardian call. `../e2e/voice_flow.py` records with Chrome's fake microphone against an API pointed at `../e2e/fake-azure.mjs`, a local stand in that answers in Azure's documented format. It is for tests only; the API has no pretend mode. `../e2e/shifts_flow.py` ends a shift, checks that person is kept out, adds one back, then adds, changes and removes a shift for tomorrow; run it on a fresh seed with the API's `SHIFT_GRACE_MINUTES=0` so an ended shift locks staff out at once.

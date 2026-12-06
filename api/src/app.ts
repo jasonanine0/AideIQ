@@ -12,6 +12,7 @@ import type { Db } from "./db/pool.js";
 import { HttpError, errorHandler } from "./errors.js";
 import { audit } from "./audit.js";
 import { reportsRouter } from "./reports/routes.js";
+import { shiftsRouter } from "./shifts/routes.js";
 import { voiceFromConfig, type VoiceService } from "./voice/azure.js";
 
 export function createApp(
@@ -80,6 +81,7 @@ export function createApp(
       house_name: u.houseName,
       location_required: u.locationRequired,
       voice_enabled: voice !== null,
+      shift_grace_minutes: config.SHIFT_GRACE_MINUTES,
     });
   });
 
@@ -128,6 +130,9 @@ export function createApp(
     );
     res.json({ staff: rows });
   });
+
+  // Staff shifts in the supervisor's house. A shift is what lets a staff member sign in.
+  app.use("/shifts", auth, requireRole("supervisor"), shiftsRouter(db, now));
 
   // Each recording costs money on Azure, so it has its own tighter limit per signed in user.
   app.use(

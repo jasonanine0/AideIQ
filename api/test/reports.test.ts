@@ -543,6 +543,7 @@ describe("voice recording", () => {
     expect(res.body.error.code).toBe("voice_unavailable");
     const me = await request(voiceApp(null)).get("/me").set("Authorization", await as(w.staff));
     expect(me.body.voice_enabled).toBe(false);
+    expect(me.body.shift_grace_minutes).toBe(30);
   });
 
   it("checks access before sending audio anywhere", async () => {

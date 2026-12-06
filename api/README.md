@@ -14,7 +14,7 @@ npm run seed                # made up agency, house, 3 users, 2 clients
 npm run dev
 ```
 
-The seed prints three demo accounts that share the password `aideiq-demo-2026`. Sign in with one:
+The seed prints three demo accounts that share the password `aideiq-demo-2026`, and gives both demo staff a 12 hour shift starting two hours ago. After that, the supervisor adds shifts from the app. Sign in with one:
 
 ```bash
 curl -s localhost:4000/auth/login -H 'content-type: application/json' -d '{"email":"dsp1@demo.aideiq.app","password":"aideiq-demo-2026"}'
@@ -71,6 +71,8 @@ npm run typecheck
 |---|---|
 | Staff only file reports for clients in their own house | `POST /reports` |
 | Staff can only log in during a scheduled shift (plus `SHIFT_GRACE_MINUTES`) | `src/auth/middleware.ts` |
+| Supervisors add, change and remove shifts for active staff in their own house only. Overlapping shifts, shifts over 24 hours or more than 90 days ahead are refused. | `src/shifts/routes.ts` |
+| A shift that has ended never changes. Once a shift starts only its end can move, and removing it ends it now instead of erasing it. | same |
 | Staff can only use the app within a set distance of their house, once a supervisor sets its location. The phone's location is checked on each request and never stored. | `src/auth/geofence.ts` |
 | Staff see their own drafts and returned reports, nothing else | `canView` in `src/reports/routes.ts` |
 | Once submitted, a report disappears from the staff view | same |
@@ -81,7 +83,7 @@ npm run typecheck
 | Supervisors can edit fields, not the original transcript | `PATCH /reports/:id` |
 | Approved reports cannot change, even by direct SQL | database trigger |
 | Report fields, transcripts and return reasons are AES-256-GCM encrypted before storage | `src/crypto.ts` |
-| Every create, view, edit, submit, return and approve is logged | `audit_log`, append only by trigger |
+| Every create, view, edit, submit, return and approve is logged, and so is every shift change, naming whose shift it was | `audit_log`, append only by trigger |
 | Reports you may not see return 404, not 403, so their existence is never confirmed | `lockVisible` |
 | Logs never contain request bodies or report contents | `src/errors.ts` |
 | Only approved reports can be exported, and every export is in the audit log | `GET /reports/:id/pdf` |
@@ -92,12 +94,16 @@ npm run typecheck
 | Method | Path | Who | What |
 |---|---|---|---|
 | GET | `/health` | anyone | database check |
-| GET | `/me` | signed in | current user, and whether voice is on |
+| GET | `/me` | signed in | current user, whether voice is on, and the shift grace minutes |
 | GET | `/clients` | signed in | clients in your house |
 | GET | `/staff` | supervisor | staff in your house |
 | GET | `/residence` | supervisor | your house, its location and radius |
 | PUT | `/residence/location` | supervisor | set the house location from where you stand `{ latitude, longitude, accuracy_m, radius_m }` |
 | DELETE | `/residence/location` | supervisor | turn the location check off |
+| GET | `/shifts?days=14` | supervisor | shifts in your house that haven't ended and start within `days` (up to 90), soonest first |
+| POST | `/shifts` | supervisor | add a shift `{ user_id, starts_at, ends_at }`, times in ISO 8601 with an offset; 409 `overlap` names the shift in the way |
+| PATCH | `/shifts/:id` | supervisor | change `{ starts_at?, ends_at? }`; only the end once it has started |
+| DELETE | `/shifts/:id` | supervisor | remove a shift that hasn't started, or end one under way now |
 | POST | `/reports` | staff | new draft `{ client_id, fields?, transcript? }` |
 | GET | `/reports?status=` | signed in | list what you are allowed to see |
 | GET | `/reports/:id` | signed in | one report |
