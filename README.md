@@ -9,3 +9,5 @@ Voice first incident reporting (ReportRight) for direct support professionals in
 | `e2e/` | Browser tests that drive the app against a running backend. |
 
 Each folder has its own README with run steps.
+
+What's next lives in [docs/BACKLOG.md](docs/BACKLOG.md), one day sized item at a time.

@@ -1,0 +1,30 @@
+# AideIQ backlog
+
+Small, real improvements, each sized to one day. Work top to bottom. When one is done, tick it and add the date and commit, like this: `- [x] Item (2026-12-07, a1b2c3d)`.
+
+Rules for every item: it must change real behaviour or real docs, come with tests where there is code, keep every existing test passing, and contain no client data. If an item turns out bigger than a day, split it here and do the first part.
+
+## Up next
+
+- [ ] Supervisor screen to add, change and remove staff shifts for their house (API and app), so staff can sign in without the seed script.
+- [ ] Supervisor screen to add a staff account and show the temporary password once (API and app), replacing the command line for day to day use.
+- [ ] Supervisor can reset a staff member's password and unlock a locked account, with both written to the audit log.
+- [ ] Alert the supervisor when a report is sent: a badge count on the review list that refreshes every minute while the app is open, and louder styling for A+ and A suggestions.
+- [ ] DDD code picklist: a list of Circular #14 incident codes filtered by incident type, replacing free text. Check the codes against the official DC14 PDF and cite it in the code.
+- [ ] Report history: keep a copy of what staff sent each time, so after a send back the supervisor sees exactly what changed.
+- [ ] Offline drafts on the phone: keep typed answers on the device when saving fails, and send them when the connection comes back.
+- [ ] Background processing for recordings: accept the upload, return at once, process in the background, and let the app check for the result.
+- [ ] Staff who work in more than one house: a user to residence link table, with the location check using the house they pick at sign in.
+- [ ] Plain columns for non identifying fields (incident type, level, dates, house) so counts and dashboards don't need to decrypt every report.
+- [ ] Pilot numbers screen for supervisors: average minutes from report start to send, and how often reports are sent back, for the last 30 days.
+- [ ] Time handling: send dates and times as typed and convert on the server only, with tests for a phone set to another time zone.
+- [ ] Structured logs (JSON lines with a request id) with no client details, and a test that proves report text never reaches the log.
+- [ ] Audit log viewer for supervisors: who opened, edited, approved or exported each report.
+- [ ] Retention setting: delete reports older than the agency's chosen period, with a dry run mode first.
+- [ ] EAS build configuration for TestFlight and Google Play internal testing, with the steps in the mobile README.
+- [ ] Azure deployment guide: App Service, Azure Database for PostgreSQL, Key Vault for secrets, US region, written as a runbook in docs.
+- [ ] Accessibility pass: screen reader labels on every control, checked with the browser tests, and larger text support.
+- [ ] Spanish version of the staff screens, with the language picked from the phone's setting.
+- [ ] Microsoft Entra sign in as an option for agencies on Microsoft 365, tested end to end.
+
+## Done
