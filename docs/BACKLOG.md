@@ -6,7 +6,6 @@ Rules for every item: it must change real behaviour or real docs, come with test
 
 ## Up next
 
-- [ ] Supervisor screen to add, change and remove staff shifts for their house (API and app), so staff can sign in without the seed script.
 - [ ] Supervisor screen to add a staff account and show the temporary password once (API and app), replacing the command line for day to day use.
 - [ ] Supervisor can reset a staff member's password and unlock a locked account, with both written to the audit log.
 - [ ] Alert the supervisor when a report is sent: a badge count on the review list that refreshes every minute while the app is open, and louder styling for A+ and A suggestions.
@@ -28,3 +27,5 @@ Rules for every item: it must change real behaviour or real docs, come with test
 - [ ] Microsoft Entra sign in as an option for agencies on Microsoft 365, tested end to end.
 
 ## Done
+
+- [x] Supervisor screen to add, change and remove staff shifts for their house (API and app), so staff can sign in without the seed script. (2026-12-06, dc58966)
