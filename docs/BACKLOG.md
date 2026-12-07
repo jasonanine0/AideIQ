@@ -6,7 +6,6 @@ Rules for every item: it must change real behaviour or real docs, come with test
 
 ## Up next
 
-- [ ] Supervisor screen to add a staff account and show the temporary password once (API and app), replacing the command line for day to day use.
 - [ ] Supervisor can reset a staff member's password and unlock a locked account, with both written to the audit log.
 - [ ] Alert the supervisor when a report is sent: a badge count on the review list that refreshes every minute while the app is open, and louder styling for A+ and A suggestions.
 - [ ] DDD code picklist: a list of Circular #14 incident codes filtered by incident type, replacing free text. Check the codes against the official DC14 PDF and cite it in the code.
@@ -28,4 +27,5 @@ Rules for every item: it must change real behaviour or real docs, come with test
 
 ## Done
 
+- [x] Supervisor screen to add a staff account and show the temporary password once (API and app), replacing the command line for day to day use. (2026-12-07, 5507e67)
 - [x] Supervisor screen to add, change and remove staff shifts for their house (API and app), so staff can sign in without the seed script. (2026-12-06, dc58966)
