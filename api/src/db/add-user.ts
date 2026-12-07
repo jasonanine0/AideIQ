@@ -2,8 +2,9 @@
 // npm run user:add -- --email jane@agency.org --name "Jane Doe" --role staff --residence <residence id>
 // Run with no --residence to list residences.
 import { parseArgs } from "node:util";
-import { hashPassword, temporaryPassword } from "../auth/passwords.js";
 import { loadConfig } from "../config.js";
+import { HttpError } from "../errors.js";
+import { createAccount } from "../staff/accounts.js";
 import { migrate } from "./migrate.js";
 import { createPool } from "./pool.js";
 
@@ -30,11 +31,20 @@ if (!house) {
   console.error("No residence with that id. Run without --residence to list them.");
   process.exit(1);
 }
-const password = temporaryPassword();
-await db.query(
-  "INSERT INTO users (agency_id, residence_id, role, display_name, email, password_hash) VALUES ($1, $2, $3, $4, $5, $6)",
-  [house.agency_id, values.residence, values.role, values.name, values.email.trim(), await hashPassword(password)],
-);
+let password: string;
+try {
+  ({ password } = await createAccount(db, {
+    agencyId: house.agency_id,
+    residenceId: values.residence,
+    role: values.role,
+    displayName: values.name,
+    email: values.email.trim(),
+  }));
+} catch (e) {
+  if (!(e instanceof HttpError)) throw e;
+  console.error(e.message);
+  process.exit(1);
+}
 console.log(`Created ${values.role} ${values.name} <${values.email}>`);
 console.log(`Temporary password: ${password}`);
 console.log("Hand it over in person. They can change it from the app.");

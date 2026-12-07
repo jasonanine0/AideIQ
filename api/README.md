@@ -14,7 +14,7 @@ npm run seed                # made up agency, house, 3 users, 2 clients
 npm run dev
 ```
 
-The seed prints three demo accounts that share the password `aideiq-demo-2026`, and gives both demo staff a 12 hour shift starting two hours ago. After that, the supervisor adds shifts from the app. Sign in with one:
+The seed prints three demo accounts that share the password `aideiq-demo-2026`, and gives both demo staff a 12 hour shift starting two hours ago. After that, the supervisor adds staff and shifts from the app. Sign in with one:
 
 ```bash
 curl -s localhost:4000/auth/login -H 'content-type: application/json' -d '{"email":"dsp1@demo.aideiq.app","password":"aideiq-demo-2026"}'
@@ -71,6 +71,7 @@ npm run typecheck
 |---|---|
 | Staff only file reports for clients in their own house | `POST /reports` |
 | Staff can only log in during a scheduled shift (plus `SHIFT_GRACE_MINUTES`) | `src/auth/middleware.ts` |
+| Supervisors add staff accounts to their own house only, never supervisors and never in another house. The temporary password is in the one response that creates it (sent `no-store`) and only its hash is kept. A used email is refused whatever its case. Off when `AUTH_MODE=entra`. | `src/staff/routes.ts` |
 | Supervisors add, change and remove shifts for active staff in their own house only. Overlapping shifts, shifts over 24 hours or more than 90 days ahead are refused. | `src/shifts/routes.ts` |
 | A shift that has ended never changes. Once a shift starts only its end can move, and removing it ends it now instead of erasing it. | same |
 | Staff can only use the app within a set distance of their house, once a supervisor sets its location. The phone's location is checked on each request and never stored. | `src/auth/geofence.ts` |
@@ -83,7 +84,7 @@ npm run typecheck
 | Supervisors can edit fields, not the original transcript | `PATCH /reports/:id` |
 | Approved reports cannot change, even by direct SQL | database trigger |
 | Report fields, transcripts and return reasons are AES-256-GCM encrypted before storage | `src/crypto.ts` |
-| Every create, view, edit, submit, return and approve is logged, and so is every shift change, naming whose shift it was | `audit_log`, append only by trigger |
+| Every create, view, edit, submit, return and approve is logged, and so is every shift change and every staff account added, naming who it was about | `audit_log`, append only by trigger |
 | Reports you may not see return 404, not 403, so their existence is never confirmed | `lockVisible` |
 | Logs never contain request bodies or report contents | `src/errors.ts` |
 | Only approved reports can be exported, and every export is in the audit log | `GET /reports/:id/pdf` |
@@ -94,9 +95,10 @@ npm run typecheck
 | Method | Path | Who | What |
 |---|---|---|---|
 | GET | `/health` | anyone | database check |
-| GET | `/me` | signed in | current user, whether voice is on, and the shift grace minutes |
+| GET | `/me` | signed in | current user, whether voice is on, the shift grace minutes, and whether password sign in is on |
 | GET | `/clients` | signed in | clients in your house |
-| GET | `/staff` | supervisor | staff in your house |
+| GET | `/staff` | supervisor | staff in your house with email and `active`, removed accounts last |
+| POST | `/staff` | supervisor | add a staff account `{ display_name, email }`; returns it with `temporary_password`, shown this once; 409 `email_taken` |
 | GET | `/residence` | supervisor | your house, its location and radius |
 | PUT | `/residence/location` | supervisor | set the house location from where you stand `{ latitude, longitude, accuracy_m, radius_m }` |
 | DELETE | `/residence/location` | supervisor | turn the location check off |
@@ -127,7 +129,7 @@ Three ways, set by `AUTH_MODE`:
 
 Passwords are hashed with scrypt and never stored. After 5 wrong tries an account locks for 15 minutes, and each address gets 20 tries per 15 minutes across all accounts. A wrong email and a wrong password get the same answer, so the form can't be used to find accounts. Every sign in, miss and lock is in the audit log.
 
-Create a real account and get a temporary password to hand over:
+Supervisors add staff from the app (Staff accounts on the review list) and hand over the temporary password it shows once. Supervisor accounts, and staff for an agency without a supervisor set up yet, come from the command line:
 
 ```bash
 npm run user:add                     # lists residences
@@ -138,7 +140,7 @@ People change their password from the app.
 
 ## Before real client data
 
-1. Set `AUTH_MODE=password` with a strong `AUTH_JWT_SECRET` (or `entra` for a Microsoft agency), and create real accounts with `npm run user:add`.
+1. Set `AUTH_MODE=password` with a strong `AUTH_JWT_SECRET` (or `entra` for a Microsoft agency), and create the supervisor accounts with `npm run user:add`. Supervisors then add their own staff.
 2. Keep `DATA_ENCRYPTION_KEY` in Azure Key Vault, not in a file.
 3. Check the levels and codes in `src/reports/fields.ts` against the current edition of NJ DDD Circular #14.
 4. Confirm the agency's Azure subscription is covered by Microsoft's HIPAA business associate agreement before voice is used with real incidents.

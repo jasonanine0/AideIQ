@@ -19,7 +19,8 @@ export type AuditAction =
   | "shift.added"
   | "shift.changed"
   | "shift.ended_early"
-  | "shift.removed";
+  | "shift.removed"
+  | "user.added";
 
 // Pass the transaction client when the audit row must commit or roll back with the change itself.
 export async function audit(

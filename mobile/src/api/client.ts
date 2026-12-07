@@ -1,7 +1,7 @@
 import { LOCATION_CODES, LocationDenied, locationHeaders } from "../auth/location";
 import { downloadReportPdf } from "../report/pdf";
 import { uploadRecording } from "../report/recording";
-import type { Client, DemoUser, House, Level, Me, Report, ReportFields, Shift, ShiftRemoval, StaffMember, SubmitReceipt } from "./types";
+import type { Client, DemoUser, House, Level, Me, NewStaffAccount, Report, ReportFields, Shift, ShiftRemoval, StaffMember, SubmitReceipt } from "./types";
 
 export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:4000";
 
@@ -99,6 +99,8 @@ export function api(token: string) {
     clearHouseLocation: () => request<House>("/residence/location", { method: "DELETE", token }),
     pdf: (id: string) => downloadReportPdf(token, id),
     staff: () => request<{ staff: StaffMember[] }>("/staff", { token }).then((r) => r.staff),
+    addStaff: (displayName: string, email: string) =>
+      request<NewStaffAccount>("/staff", { method: "POST", token, body: { display_name: displayName, email } }),
     sendBack: (id: string, reason: string) => request<Report>(`/reports/${id}/return`, { method: "POST", token, body: { reason } }),
     approve: (id: string, level: Level) =>
       request<Report>(`/reports/${id}/approve`, { method: "POST", token, body: { confirmed_level: level } }),

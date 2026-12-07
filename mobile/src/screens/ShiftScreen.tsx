@@ -27,7 +27,8 @@ export function ShiftScreen({ navigation, route }: NativeStackScreenProps<Superv
   const initial = editing ? splitShift(editing) : { date: localDate(), start: "", end: "" };
 
   const [staff, setStaff] = useState<StaffMember[]>();
-  const [who, setWho] = useState(editing?.user_id);
+  // Coming straight from adding someone, the new account is already picked.
+  const [who, setWho] = useState(editing?.user_id ?? route.params?.userId);
   const [dayMode, setDayMode] = useState(initial.date === localDate() ? "today" : initial.date === tomorrow() ? "tomorrow" : "other");
   const [otherDate, setOtherDate] = useState(initial.date);
   const [start, setStart] = useState(initial.start);
@@ -38,7 +39,8 @@ export function ShiftScreen({ navigation, route }: NativeStackScreenProps<Superv
 
   useEffect(() => {
     if (editing) return;
-    api.staff().then(setStaff).catch((e) => {
+    // Removed accounts can't sign in, so there's no point offering them a shift.
+    api.staff().then((all) => setStaff(all.filter((s) => s.active))).catch((e) => {
       if (!handleAuthError(e)) setError("Couldn't load your staff list.");
     });
   }, [api, editing, handleAuthError]);

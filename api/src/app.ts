@@ -13,6 +13,7 @@ import { HttpError, errorHandler } from "./errors.js";
 import { audit } from "./audit.js";
 import { reportsRouter } from "./reports/routes.js";
 import { shiftsRouter } from "./shifts/routes.js";
+import { staffRouter } from "./staff/routes.js";
 import { voiceFromConfig, type VoiceService } from "./voice/azure.js";
 
 export function createApp(
@@ -82,6 +83,8 @@ export function createApp(
       location_required: u.locationRequired,
       voice_enabled: voice !== null,
       shift_grace_minutes: config.SHIFT_GRACE_MINUTES,
+      // False when the agency signs in with Microsoft, so the app hides "Add staff".
+      password_sign_in: config.AUTH_MODE !== "entra",
     });
   });
 
@@ -122,14 +125,8 @@ export function createApp(
     res.json(await house(req.user!.residenceId));
   });
 
-  // Staff in the supervisor's own residence, so the review list can say who sent each report.
-  app.get("/staff", auth, requireRole("supervisor"), async (req, res) => {
-    const { rows } = await db.query(
-      "SELECT id, display_name FROM users WHERE residence_id = $1 AND role = 'staff' ORDER BY display_name",
-      [req.user!.residenceId],
-    );
-    res.json({ staff: rows });
-  });
+  // Staff in the supervisor's own residence: who sent each report, and adding new staff accounts.
+  app.use("/staff", auth, requireRole("supervisor"), staffRouter(db, { passwords: config.AUTH_MODE !== "entra" }));
 
   // Staff shifts in the supervisor's house. A shift is what lets a staff member sign in.
   app.use("/shifts", auth, requireRole("supervisor"), shiftsRouter(db, now));

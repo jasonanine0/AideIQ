@@ -63,12 +63,17 @@ export type Me = {
   voice_enabled: boolean;
   // Minutes either side of a shift that staff may still sign in.
   shift_grace_minutes: number;
+  // False when the agency signs in with Microsoft: staff are added there, not in the app.
+  password_sign_in: boolean;
 };
 export type House = { id: string; name: string; latitude: number | null; longitude: number | null; radius_m: number };
 export type Client = { id: string; agency_client_id: string; initials: string };
 export type DemoUser = { id: string; display_name: string; role: Role; email: string | null };
 export type SubmitReceipt = { id: string; status: "submitted"; submitted_at: string };
-export type StaffMember = { id: string; display_name: string };
+// Includes removed accounts, so older reports still show who sent them. Only active staff can be scheduled.
+export type StaffMember = { id: string; display_name: string; email: string | null; active: boolean };
+// The temporary password is only ever in this one response. The server keeps just its hash.
+export type NewStaffAccount = { staff: StaffMember; temporary_password: string };
 export type Shift = { id: string; user_id: string; display_name: string; starts_at: string; ends_at: string };
 // Removing a shift that hasn't started deletes it. One under way is ended now and returned.
 export type ShiftRemoval = { removed: true; shift: null } | { removed: false; shift: Shift };

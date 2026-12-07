@@ -202,6 +202,8 @@ export function Choice<T extends string | boolean>({
             key={String(o.value)}
             accessibilityRole="radio"
             accessibilityState={{ checked: on }}
+            // accessibilityState doesn't reach the web build; this tells browsers and screen readers which is picked.
+            aria-checked={on}
             onPress={() => onChange(o.value)}
             style={({ pressed }) => [s.choice, !wrap && { flex: 1 }, pressed && !on && { backgroundColor: color.muted }, on && s.choiceOn]}
           >
