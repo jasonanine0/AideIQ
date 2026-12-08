@@ -6,7 +6,6 @@ Rules for every item: it must change real behaviour or real docs, come with test
 
 ## Up next
 
-- [ ] Supervisor can reset a staff member's password and unlock a locked account, with both written to the audit log.
 - [ ] Alert the supervisor when a report is sent: a badge count on the review list that refreshes every minute while the app is open, and louder styling for A+ and A suggestions.
 - [ ] DDD code picklist: a list of Circular #14 incident codes filtered by incident type, replacing free text. Check the codes against the official DC14 PDF and cite it in the code.
 - [ ] Report history: keep a copy of what staff sent each time, so after a send back the supervisor sees exactly what changed.
@@ -24,8 +23,10 @@ Rules for every item: it must change real behaviour or real docs, come with test
 - [ ] Accessibility pass: screen reader labels on every control, checked with the browser tests, and larger text support.
 - [ ] Spanish version of the staff screens, with the language picked from the phone's setting.
 - [ ] Microsoft Entra sign in as an option for agencies on Microsoft 365, tested end to end.
+- [ ] Sign a person out everywhere when their password is reset or their account removed, so a sign in from before the reset stops working (tokens last up to 13 hours today).
 
 ## Done
 
+- [x] Supervisor can reset a staff member's password and unlock a locked account, with both written to the audit log (API and app). (2026-12-08, fae9ef1)
 - [x] Supervisor screen to add a staff account and show the temporary password once (API and app), replacing the command line for day to day use. (2026-12-07, 5507e67)
 - [x] Supervisor screen to add, change and remove staff shifts for their house (API and app), so staff can sign in without the seed script. (2026-12-06, dc58966)
