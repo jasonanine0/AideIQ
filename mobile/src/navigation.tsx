@@ -1,6 +1,6 @@
 import { NavigationContainer, DefaultTheme } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
-import type { Shift } from "./api/types";
+import type { Shift, StaffMember } from "./api/types";
 import { useSession } from "./auth/session";
 import { AddStaffScreen } from "./screens/AddStaffScreen";
 import { ChangePasswordScreen } from "./screens/ChangePasswordScreen";
@@ -13,6 +13,7 @@ import { SentScreen } from "./screens/SentScreen";
 import { ShiftScreen } from "./screens/ShiftScreen";
 import { ShiftsScreen } from "./screens/ShiftsScreen";
 import { SignInScreen } from "./screens/SignInScreen";
+import { StaffMemberScreen } from "./screens/StaffMemberScreen";
 import { StaffScreen } from "./screens/StaffScreen";
 import { color, font } from "./theme";
 import { Loading } from "./ui";
@@ -33,6 +34,7 @@ export type SupervisorRoutes = {
   Shift: { shift?: Shift; userId?: string };
   Staff: undefined;
   AddStaff: undefined;
+  StaffMember: { staff: StaffMember };
   Password: undefined;
 };
 
@@ -68,6 +70,7 @@ export function RootNavigator() {
           <SupervisorStack.Screen name="Shift" component={ShiftScreen} options={({ route }) => ({ title: route.params?.shift ? "Change shift" : "New shift" })} />
           <SupervisorStack.Screen name="Staff" component={StaffScreen} options={{ title: "Staff" }} />
           <SupervisorStack.Screen name="AddStaff" component={AddStaffScreen} options={{ title: "Add staff" }} />
+          <SupervisorStack.Screen name="StaffMember" component={StaffMemberScreen} options={{ title: "Staff account" }} />
           <SupervisorStack.Screen name="Password" options={{ title: "Password" }}>
             {({ navigation }) => <ChangePasswordScreen onDone={() => navigation.goBack()} />}
           </SupervisorStack.Screen>

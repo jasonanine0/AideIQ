@@ -14,18 +14,21 @@ import { Button, Section } from "../ui";
 export function StaffCard() {
   const { api, handleAuthError } = useSignedIn();
   const navigation = useNavigation<NativeStackNavigationProp<SupervisorRoutes>>();
-  const [active, setActive] = useState<number>();
+  const [counts, setCounts] = useState<{ active: number; locked: number }>();
 
   useFocusEffect(
     useCallback(() => {
-      api.staff().then((s) => setActive(s.filter((m) => m.active).length)).catch((e) => void handleAuthError(e));
+      api.staff().then((s) => {
+        const active = s.filter((m) => m.active);
+        setCounts({ active: active.length, locked: active.filter((m) => m.locked).length });
+      }).catch((e) => void handleAuthError(e));
     }, [api, handleAuthError]),
   );
 
-  if (active === undefined) return null;
+  if (counts === undefined) return null;
   return (
-    <Section title="Staff accounts" icon={Users} description="Add new staff and hand over their first password.">
-      <Text style={[type.body, { marginBottom: space.lg }]}>{staffCount(active)}</Text>
+    <Section title="Staff accounts" icon={Users} description="Add staff, reset a forgotten password or unlock an account.">
+      <Text style={[type.body, { marginBottom: space.lg }]}>{staffCount(counts.active, counts.locked)}</Text>
       <Button kind="secondary" icon={Users} label="Manage staff" onPress={() => navigation.navigate("Staff")} />
     </Section>
   );

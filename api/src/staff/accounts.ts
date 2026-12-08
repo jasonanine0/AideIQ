@@ -28,3 +28,14 @@ export async function createAccount(db: Db | PoolClient, account: NewAccount): P
     throw e;
   }
 }
+
+// Gives an existing account a new temporary password and clears any lock and wrong tries.
+// Like createAccount, the password is returned this once and only its hash is kept.
+export async function resetPassword(db: Db | PoolClient, userId: string): Promise<string> {
+  const password = temporaryPassword();
+  await db.query("UPDATE users SET password_hash = $2, failed_logins = 0, locked_until = NULL WHERE id = $1", [
+    userId,
+    await hashPassword(password),
+  ]);
+  return password;
+}

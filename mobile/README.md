@@ -31,7 +31,8 @@ npm run typecheck # strict, unused code is an error
 | Reports to review (supervisor) | Reports waiting for review, oldest first, flagged for a missing or late guardian call, injuries and 911 calls. Then reports sent back and recent approvals. |
 | Staff shifts (supervisor) | From "Manage shifts" on the review list, which also says who is on now. The next two weeks of shifts, grouped by day. |
 | Shift (supervisor) | Add a shift for someone in the house: Today, Tomorrow or another day, and 7 to 3, 3 to 11 or 11 to 7 in one tap, or typed times. An end before the start runs past midnight. A shift under way can only have its end changed, and removing it ends it now so the record stays. Removing takes a second tap. Overlaps are refused with the shift that's in the way. |
-| Staff accounts (supervisor) | From "Manage staff" on the review list. Everyone with an active staff account in the house. Tapping someone starts a shift for them. There is no Add button when the agency signs in with Microsoft. |
+| Staff accounts (supervisor) | From "Manage staff" on the review list, which also says how many are locked out. Everyone with an active staff account in the house, with "Locked out" beside anyone locked. There is no Add button when the agency signs in with Microsoft. |
+| Staff account (supervisor) | Tapping someone. Add a shift for them, unlock a locked account (they keep their password), or reset a forgotten password. Reset takes a second tap, then shows the new temporary password once, the same way as Add staff, with only Done to leave. Unlock and reset are hidden when the agency signs in with Microsoft. |
 | Add staff (supervisor) | Full name and work email. The temporary password is then shown once, large and selectable, with a reminder to hand it over in person. There is no back arrow or swipe while it's up, only Done or "Add a shift" for the new person, who is then already picked. |
 | Review (supervisor) | Staff's answers read only, with the recording transcript if there is one. The supervisor enters the Circular #14 code, picks the level (the recording's suggestion is shown, never preselected), and records the guardian call if staff didn't. Approve locks it, and approved reports have Download PDF (share sheet on a phone, a normal download in a browser). Send back asks for a note that staff see at the top of the report. |
 
@@ -67,6 +68,7 @@ src/report/recording.ts recording format per platform and upload
 src/report/diff.ts      what changed since the last save
 src/shifts/times.ts     shift times, overnights and day labels
 src/staff/newStaff.ts   add staff form checks
+src/staff/TemporaryPassword  the one time password view, and keeping it on screen
 src/screens/            one file per screen
 src/ui/                 buttons, fields, choices, notices, lists
 src/theme.ts            colours, spacing, type sizes
@@ -74,4 +76,4 @@ src/theme.ts            colours, spacing, type sizes
 
 ## Testing in a browser
 
-`../e2e/staff_flow.py` types a full report. `../e2e/supervisor_flow.py` then approves one, sends one back, and fills in a missing guardian call. `../e2e/voice_flow.py` records with Chrome's fake microphone against an API pointed at `../e2e/fake-azure.mjs`, a local stand in that answers in Azure's documented format. It is for tests only; the API has no pretend mode. `../e2e/shifts_flow.py` ends a shift, checks that person is kept out, adds one back, then adds, changes and removes a shift for tomorrow; run it on a fresh seed with the API's `SHIFT_GRACE_MINUTES=0` so an ended shift locks staff out at once. `../e2e/staff_accounts_flow.py` adds a staff member, reads the password off the screen, checks they are kept out until the supervisor gives them a shift, then signs them in; run it on a fresh seed.
+`../e2e/staff_flow.py` types a full report. `../e2e/supervisor_flow.py` then approves one, sends one back, and fills in a missing guardian call. `../e2e/voice_flow.py` records with Chrome's fake microphone against an API pointed at `../e2e/fake-azure.mjs`, a local stand in that answers in Azure's documented format. It is for tests only; the API has no pretend mode. `../e2e/shifts_flow.py` ends a shift, checks that person is kept out, adds one back, then adds, changes and removes a shift for tomorrow; run it on a fresh seed with the API's `SHIFT_GRACE_MINUTES=0` so an ended shift locks staff out at once. `../e2e/staff_accounts_flow.py` adds a staff member, reads the password off the screen, checks they are kept out until the supervisor gives them a shift, then signs them in; run it on a fresh seed. `../e2e/staff_password_flow.py` locks a staff account with wrong passwords, unlocks it as the supervisor, then resets the password and signs in with the new one; also on a fresh seed.

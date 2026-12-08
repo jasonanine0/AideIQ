@@ -69,7 +69,7 @@ describe("adding a staff account", () => {
     const res = await add({ display_name: "  Robin Demo ", email: " robin@demo.aideiq.app " });
     expect(res.status).toBe(201);
     expect(res.headers["cache-control"]).toBe("no-store");
-    expect(res.body.staff).toEqual({ id: expect.any(String), display_name: "Robin Demo", email: "robin@demo.aideiq.app", active: true });
+    expect(res.body.staff).toEqual({ id: expect.any(String), display_name: "Robin Demo", email: "robin@demo.aideiq.app", active: true, locked: false });
     expect(res.body.temporary_password).toMatch(/^[A-Za-z0-9]{20}$/);
 
     const row = (await db.query("SELECT role, residence_id, agency_id, password_hash FROM users WHERE id = $1", [res.body.staff.id])).rows[0];
@@ -150,9 +150,16 @@ describe("staff list", () => {
     const res = await list();
     expect(res.status).toBe(200);
     expect(res.body.staff).toEqual([
-      { id: w.staff, display_name: "Pat Demo", email: "pat@demo.aideiq.app", active: true },
-      { id: w.gone, display_name: "Gone Demo", email: null, active: false },
+      { id: w.staff, display_name: "Pat Demo", email: "pat@demo.aideiq.app", active: true, locked: false },
+      { id: w.gone, display_name: "Gone Demo", email: null, active: false, locked: false },
     ]);
+  });
+
+  it("says who is locked out, and stops saying so once the lock runs out", async () => {
+    await db.query("UPDATE users SET locked_until = now() + interval '10 minutes' WHERE id = $1", [w.staff]);
+    expect((await list()).body.staff[0]).toMatchObject({ id: w.staff, locked: true });
+    await db.query("UPDATE users SET locked_until = now() - interval '1 minute' WHERE id = $1", [w.staff]);
+    expect((await list()).body.staff[0]).toMatchObject({ id: w.staff, locked: false });
   });
 
   it("never shows another house's staff", async () => {
@@ -163,5 +170,146 @@ describe("staff list", () => {
   it("says password sign in is on in /me", async () => {
     const me = await request(app).get("/me").set("Authorization", await as(w.supervisor));
     expect(me.body.password_sign_in).toBe(true);
+  });
+});
+
+// Signs in as Pat with the given password, straight to /auth/login.
+const login = (password: string, email = "pat@demo.aideiq.app") => request(app).post("/auth/login").send({ email, password });
+const reset = async (userId: string, by = w.supervisor) =>
+  request(app).post(`/staff/${userId}/password`).set("Authorization", await as(by)).send();
+const unlock = async (userId: string, by = w.supervisor) =>
+  request(app).post(`/staff/${userId}/unlock`).set("Authorization", await as(by)).send();
+
+// Gives Pat a known password, then gets the account locked the way a person would: five misses.
+async function lockPat(): Promise<string> {
+  const password = (await reset(w.staff)).body.temporary_password as string;
+  for (let i = 0; i < 5; i++) await login("not-the-password");
+  expect((await login(password)).status).toBe(423);
+  return password;
+}
+
+const auditRows = async (action: string) =>
+  (await db.query("SELECT user_id, action, subject_user_id FROM audit_log WHERE action = $1", [action])).rows;
+
+describe("resetting a staff password", () => {
+  it("gives a new temporary password, shown once, and the old one stops working", async () => {
+    const first = (await reset(w.staff)).body.temporary_password;
+    const res = await reset(w.staff);
+    expect(res.status).toBe(200);
+    expect(res.headers["cache-control"]).toBe("no-store");
+    expect(res.body).toEqual({
+      staff: { id: w.staff, display_name: "Pat Demo", email: "pat@demo.aideiq.app", active: true, locked: false },
+      temporary_password: expect.stringMatching(/^[A-Za-z0-9]{20}$/),
+    });
+    expect(res.body.temporary_password).not.toBe(first);
+
+    expect((await login(first)).status).toBe(401);
+    expect((await login(res.body.temporary_password)).status).toBe(200);
+    // Only the hash is kept.
+    const hash = (await db.query("SELECT password_hash FROM users WHERE id = $1", [w.staff])).rows[0].password_hash;
+    expect(hash).toMatch(/^scrypt\$/);
+    expect(hash).not.toContain(res.body.temporary_password);
+    expect(JSON.stringify((await list()).body)).not.toContain(res.body.temporary_password);
+  });
+
+  it("lifts a lock, so the person can sign in straight away with the new password", async () => {
+    await lockPat();
+    expect((await list()).body.staff[0].locked).toBe(true);
+    const res = await reset(w.staff);
+    expect(res.body.staff.locked).toBe(false);
+    expect((await login(res.body.temporary_password)).status).toBe(200);
+  });
+
+  it("writes who reset whose password to the audit log", async () => {
+    await reset(w.staff);
+    expect(await auditRows("user.password_reset")).toEqual([{ user_id: w.supervisor, action: "user.password_reset", subject_user_id: w.staff }]);
+  });
+
+  it("only reaches active staff in the supervisor's own house", async () => {
+    const before = (await db.query("SELECT id, password_hash FROM users ORDER BY id")).rows;
+    // Another house's supervisor sees nothing there, not even that the account exists.
+    expect((await reset(w.staff, w.otherSupervisor)).status).toBe(404);
+    // A supervisor's own account, or a fellow supervisor's, is not a staff account.
+    expect((await reset(w.supervisor)).status).toBe(404);
+    expect((await reset(w.otherSupervisor)).status).toBe(404);
+    expect((await reset("not-a-uuid")).status).toBe(404);
+    const removed = await reset(w.gone);
+    expect(removed.status).toBe(409);
+    expect(removed.body.error.code).toBe("account_removed");
+
+    await db.query("UPDATE users SET active = true WHERE id = $1", [w.gone]);
+    // Active now, but with no email there's nothing to sign in with.
+    expect((await reset(w.gone)).body.error.code).toBe("no_email");
+
+    expect((await db.query("SELECT id, password_hash FROM users ORDER BY id")).rows).toEqual(before);
+    expect(await auditRows("user.password_reset")).toEqual([]);
+  });
+
+  it("is not open to staff", async () => {
+    await db.query("INSERT INTO shifts (user_id, starts_at, ends_at) VALUES ($1, now() - interval '1 hour', now() + interval '1 hour')", [w.staff]);
+    expect((await reset(w.staff, w.staff)).status).toBe(403);
+    expect((await unlock(w.staff, w.staff)).status).toBe(403);
+  });
+});
+
+describe("unlocking a staff account", () => {
+  it("lets the person back in with the password they already had", async () => {
+    const password = await lockPat();
+    const res = await unlock(w.staff);
+    expect(res.status).toBe(200);
+    expect(res.body.staff).toEqual({ id: w.staff, display_name: "Pat Demo", email: "pat@demo.aideiq.app", active: true, locked: false });
+    expect((await login(password)).status).toBe(200);
+  });
+
+  it("gives back a full five tries, not what was left before the lock", async () => {
+    await reset(w.staff);
+    for (let i = 0; i < 4; i++) await login("not-the-password");
+    await unlock(w.staff);
+    for (let i = 0; i < 4; i++) expect((await login("not-the-password")).status).toBe(401);
+    // The fifth miss locks it again: unlocking doesn't switch the lockout off.
+    await login("not-the-password");
+    expect((await list()).body.staff[0].locked).toBe(true);
+  });
+
+  it("writes who unlocked whom to the audit log, after the lock it lifted", async () => {
+    await lockPat();
+    await unlock(w.staff);
+    const rows = (await db.query("SELECT user_id, action, subject_user_id FROM audit_log WHERE action IN ('auth.locked', 'user.unlocked') ORDER BY id")).rows;
+    expect(rows).toEqual([
+      { user_id: w.staff, action: "auth.locked", subject_user_id: null },
+      { user_id: w.supervisor, action: "user.unlocked", subject_user_id: w.staff },
+    ]);
+  });
+
+  it("answers the same for an account that isn't locked, but logs nothing since nothing changed", async () => {
+    const res = await unlock(w.staff);
+    expect(res.status).toBe(200);
+    expect(res.body.staff.locked).toBe(false);
+    expect(await auditRows("user.unlocked")).toEqual([]);
+  });
+
+  it("only reaches active staff in the supervisor's own house", async () => {
+    await lockPat();
+    expect((await unlock(w.staff, w.otherSupervisor)).status).toBe(404);
+    expect((await unlock(w.otherSupervisor)).status).toBe(404);
+    expect((await unlock(w.gone)).body.error.code).toBe("account_removed");
+    expect((await list()).body.staff[0].locked).toBe(true);
+    expect(await auditRows("user.unlocked")).toEqual([]);
+  });
+});
+
+describe("with Microsoft sign in", () => {
+  it("turns off resetting and unlocking, since there's no password here to manage", async () => {
+    const verifier: TokenVerifier = { verify: async (token) => ({ kind: "local", userId: token }) };
+    const entra = createApp(
+      loadConfig({ ...base, AUTH_MODE: "entra", ENTRA_TENANT_ID: "tenant", ENTRA_AUDIENCE: "api://aideiq" }),
+      db,
+      verifier,
+    );
+    for (const action of ["password", "unlock"]) {
+      const res = await request(entra).post(`/staff/${w.staff}/${action}`).set("Authorization", `Bearer ${w.supervisor}`).send();
+      expect(res.status).toBe(409);
+      expect(res.body.error.code).toBe("password_sign_in_off");
+    }
   });
 });

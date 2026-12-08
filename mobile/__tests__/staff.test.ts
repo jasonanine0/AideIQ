@@ -25,4 +25,10 @@ describe("staffCount", () => {
     expect(staffCount(1)).toBe("1 staff account.");
     expect(staffCount(4)).toBe("4 staff accounts.");
   });
+
+  it("calls out anyone locked out, and says nothing when nobody is", () => {
+    expect(staffCount(4, 0)).toBe("4 staff accounts.");
+    expect(staffCount(4, 1)).toBe("4 staff accounts. 1 locked out.");
+    expect(staffCount(1, 1)).toBe("1 staff account. 1 locked out.");
+  });
 });

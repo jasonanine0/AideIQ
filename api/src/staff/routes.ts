@@ -1,9 +1,10 @@
 import { Router } from "express";
+import type { PoolClient } from "pg";
 import { z } from "zod";
 import { audit } from "../audit.js";
 import { inTransaction, type Db } from "../db/pool.js";
-import { HttpError } from "../errors.js";
-import { createAccount, emailTaken } from "./accounts.js";
+import { HttpError, notFound } from "../errors.js";
+import { createAccount, emailTaken, resetPassword } from "./accounts.js";
 
 const AddBody = z
   .object({
@@ -12,22 +13,38 @@ const AddBody = z
   })
   .strict();
 
-type StaffRow = { id: string; display_name: string; email: string | null; active: boolean };
+type StaffRow = { id: string; display_name: string; email: string | null; active: boolean; locked: boolean };
 
-// Supervisors see and add staff in their own house. Adding a staff account is the one thing a
-// supervisor can create: never another supervisor, and never in another house, so nobody can
-// widen their own reach. Supervisor accounts are still made with `npm run user:add`.
+// `locked` is worked out from locked_until, so a lock that has run out reads as unlocked.
+const STAFF = `SELECT id, display_name, email, active, coalesce(locked_until > now(), false) AS locked FROM users`;
+
+const passwordSignInOff = () =>
+  new HttpError(409, "password_sign_in_off", "Your agency signs in with Microsoft. Manage staff accounts in Microsoft 365 instead.");
+
+// Holds a staff account's row in the supervisor's own house for the rest of the transaction. Anyone
+// else, a supervisor included, is a 404, so a supervisor can't touch accounts outside their house.
+async function staffForUpdate(tx: PoolClient, residenceId: string, id: string): Promise<StaffRow> {
+  if (!z.uuid().safeParse(id).success) throw notFound();
+  const { rows } = await tx.query<StaffRow>(`${STAFF} WHERE id = $1 AND residence_id = $2 AND role = 'staff' FOR UPDATE`, [id, residenceId]);
+  const staff = rows[0];
+  if (!staff) throw notFound();
+  if (!staff.active) throw new HttpError(409, "account_removed", "That account has been removed, so it can't sign in.");
+  return staff;
+}
+
+// Supervisors see and add staff in their own house, and can reset a staff password or lift a
+// lock. A staff account is the one kind a supervisor can create or reset: never another
+// supervisor, and never in another house, so nobody can widen their own reach or take over a
+// colleague's account. Supervisor accounts are still made with `npm run user:add`.
 export function staffRouter(db: Db, { passwords }: { passwords: boolean }): Router {
   const router = Router();
 
   // Everyone who has worked in the house, including removed accounts, so the review list can
   // still say who sent an older report. `active` tells the screens who can still be scheduled.
   router.get("/", async (req, res) => {
-    const { rows } = await db.query<StaffRow>(
-      `SELECT id, display_name, email, active FROM users
-        WHERE residence_id = $1 AND role = 'staff' ORDER BY active DESC, display_name`,
-      [req.user!.residenceId],
-    );
+    const { rows } = await db.query<StaffRow>(`${STAFF} WHERE residence_id = $1 AND role = 'staff' ORDER BY active DESC, display_name`, [
+      req.user!.residenceId,
+    ]);
     res.json({ staff: rows });
   });
 
@@ -59,9 +76,41 @@ export function staffRouter(db: Db, { passwords }: { passwords: boolean }): Rout
     // The password is in this response and nowhere else, so nothing along the way may keep a copy.
     res.set("Cache-Control", "no-store");
     res.status(201).json({
-      staff: { id: created.id, display_name: body.data.display_name, email: body.data.email, active: true },
+      staff: { id: created.id, display_name: body.data.display_name, email: body.data.email, active: true, locked: false },
       temporary_password: created.password,
     });
+  });
+
+  // For someone who has forgotten their password: a new temporary one, shown once, like a new
+  // account. It also lifts any lock, since the person is about to sign in with the new one.
+  router.post("/:id/password", async (req, res) => {
+    if (!passwords) throw passwordSignInOff();
+    const sup = req.user!;
+    const result = await inTransaction(db, async (tx) => {
+      const staff = await staffForUpdate(tx, sup.residenceId, req.params.id);
+      // Sign in is by email, so a password on an account without one could never be used.
+      if (!staff.email) throw new HttpError(409, "no_email", "That account has no email to sign in with.");
+      const password = await resetPassword(tx, staff.id);
+      await audit(tx, { userId: sup.id, action: "user.password_reset", subjectUserId: staff.id, ip: req.ip });
+      return { staff: { ...staff, locked: false }, password };
+    });
+    res.set("Cache-Control", "no-store");
+    res.json({ staff: result.staff, temporary_password: result.password });
+  });
+
+  // For someone who remembers their password but locked themselves out with wrong tries. They
+  // keep their password and get a fresh five tries. If the lock has already run out there is
+  // nothing to lift, so nothing is written to the audit log, but the answer is the same.
+  router.post("/:id/unlock", async (req, res) => {
+    if (!passwords) throw passwordSignInOff();
+    const sup = req.user!;
+    const staff = await inTransaction(db, async (tx) => {
+      const staff = await staffForUpdate(tx, sup.residenceId, req.params.id);
+      await tx.query("UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = $1", [staff.id]);
+      if (staff.locked) await audit(tx, { userId: sup.id, action: "user.unlocked", subjectUserId: staff.id, ip: req.ip });
+      return { ...staff, locked: false };
+    });
+    res.json({ staff });
   });
 
   return router;

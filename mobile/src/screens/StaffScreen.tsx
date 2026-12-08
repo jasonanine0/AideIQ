@@ -58,8 +58,8 @@ export function StaffScreen({ navigation }: NativeStackScreenProps<SupervisorRou
               last={i === staff.length - 1}
               title={s.display_name}
               detail={s.email ?? "No email sign in"}
-              // A shift is what a supervisor does with an account day to day.
-              onPress={() => navigation.navigate("Shift", { userId: s.id })}
+              meta={s.locked ? "Locked out" : undefined}
+              onPress={() => navigation.navigate("StaffMember", { staff: s })}
             />
           ))}
         </List>

@@ -72,6 +72,7 @@ npm run typecheck
 | Staff only file reports for clients in their own house | `POST /reports` |
 | Staff can only log in during a scheduled shift (plus `SHIFT_GRACE_MINUTES`) | `src/auth/middleware.ts` |
 | Supervisors add staff accounts to their own house only, never supervisors and never in another house. The temporary password is in the one response that creates it (sent `no-store`) and only its hash is kept. A used email is refused whatever its case. Off when `AUTH_MODE=entra`. | `src/staff/routes.ts` |
+| Supervisors can reset the password of, or unlock, active staff in their own house only, never a supervisor. A reset shows the new temporary password once (sent `no-store`), keeps only its hash, and also lifts any lock. Unlocking keeps the person's password and gives back a full five tries. Both are off when `AUTH_MODE=entra`. | `src/staff/routes.ts` |
 | Supervisors add, change and remove shifts for active staff in their own house only. Overlapping shifts, shifts over 24 hours or more than 90 days ahead are refused. | `src/shifts/routes.ts` |
 | A shift that has ended never changes. Once a shift starts only its end can move, and removing it ends it now instead of erasing it. | same |
 | Staff can only use the app within a set distance of their house, once a supervisor sets its location. The phone's location is checked on each request and never stored. | `src/auth/geofence.ts` |
@@ -84,7 +85,7 @@ npm run typecheck
 | Supervisors can edit fields, not the original transcript | `PATCH /reports/:id` |
 | Approved reports cannot change, even by direct SQL | database trigger |
 | Report fields, transcripts and return reasons are AES-256-GCM encrypted before storage | `src/crypto.ts` |
-| Every create, view, edit, submit, return and approve is logged, and so is every shift change and every staff account added, naming who it was about | `audit_log`, append only by trigger |
+| Every create, view, edit, submit, return and approve is logged, and so is every shift change, every staff account added, every password reset and every unlock, naming who it was about | `audit_log`, append only by trigger |
 | Reports you may not see return 404, not 403, so their existence is never confirmed | `lockVisible` |
 | Logs never contain request bodies or report contents | `src/errors.ts` |
 | Only approved reports can be exported, and every export is in the audit log | `GET /reports/:id/pdf` |
@@ -97,8 +98,10 @@ npm run typecheck
 | GET | `/health` | anyone | database check |
 | GET | `/me` | signed in | current user, whether voice is on, the shift grace minutes, and whether password sign in is on |
 | GET | `/clients` | signed in | clients in your house |
-| GET | `/staff` | supervisor | staff in your house with email and `active`, removed accounts last |
+| GET | `/staff` | supervisor | staff in your house with email, `active` and `locked`, removed accounts last |
 | POST | `/staff` | supervisor | add a staff account `{ display_name, email }`; returns it with `temporary_password`, shown this once; 409 `email_taken` |
+| POST | `/staff/:id/password` | supervisor | reset a staff password; returns the account with a new `temporary_password`, shown this once; 409 `account_removed` or `no_email` |
+| POST | `/staff/:id/unlock` | supervisor | lift a lock from too many wrong passwords; returns the account; 409 `account_removed` |
 | GET | `/residence` | supervisor | your house, its location and radius |
 | PUT | `/residence/location` | supervisor | set the house location from where you stand `{ latitude, longitude, accuracy_m, radius_m }` |
 | DELETE | `/residence/location` | supervisor | turn the location check off |
@@ -129,7 +132,7 @@ Three ways, set by `AUTH_MODE`:
 
 Passwords are hashed with scrypt and never stored. After 5 wrong tries an account locks for 15 minutes, and each address gets 20 tries per 15 minutes across all accounts. A wrong email and a wrong password get the same answer, so the form can't be used to find accounts. Every sign in, miss and lock is in the audit log.
 
-Supervisors add staff from the app (Staff accounts on the review list) and hand over the temporary password it shows once. Supervisor accounts, and staff for an agency without a supervisor set up yet, come from the command line:
+Supervisors add staff from the app (Staff accounts on the review list) and hand over the temporary password it shows once. From the same list they can unlock a locked account or reset a forgotten password, which shows a new temporary password once in the same way. Supervisor accounts, and staff for an agency without a supervisor set up yet, come from the command line:
 
 ```bash
 npm run user:add                     # lists residences

@@ -15,8 +15,10 @@ export function checkNewStaff(name: string, email: string): NewStaff | { error: 
   return { display_name, email: address };
 }
 
-// The line on the review list card.
-export function staffCount(active: number): string {
+// The line on the review list card. Locked accounts are called out there, since someone is
+// probably waiting to sign in.
+export function staffCount(active: number, locked = 0): string {
   if (active === 0) return "No staff accounts yet.";
-  return active === 1 ? "1 staff account." : `${active} staff accounts.`;
+  const count = active === 1 ? "1 staff account." : `${active} staff accounts.`;
+  return locked > 0 ? `${count} ${locked} locked out.` : count;
 }
