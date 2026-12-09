@@ -182,6 +182,21 @@ export function reportsRouter(db: Db, cipher: FieldCipher, voice: VoiceOptions =
     res.json({ reports: rows.map(present) });
   });
 
+  // What the supervisor's review list polls every minute. Status, level and times are plain
+  // columns, so this answers without decrypting anything and carries no client details.
+  // Not in the audit log: it says how many reports are waiting, never which.
+  router.get("/waiting", requireRole("supervisor"), async (req, res) => {
+    const { rows } = await db.query<{ waiting: number; suggested_a_plus: number; suggested_a: number; latest_submitted_at: Date | null }>(
+      `SELECT count(*)::int AS waiting,
+              (count(*) FILTER (WHERE suggested_level = 'A+'))::int AS suggested_a_plus,
+              (count(*) FILTER (WHERE suggested_level = 'A'))::int AS suggested_a,
+              max(submitted_at) AS latest_submitted_at
+         FROM reports WHERE residence_id = $1 AND status = 'submitted'`,
+      [req.user!.residenceId],
+    );
+    res.json(rows[0]);
+  });
+
   router.get("/:id", async (req, res) => {
     const row = await inTx(async (tx) => {
       const r = await lockVisible(tx, req.user!, req.params.id as string);

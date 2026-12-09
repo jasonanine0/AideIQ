@@ -242,19 +242,24 @@ type RowProps = {
   icon?: LucideIcon;
   onPress: () => void;
   last?: boolean;
+  // Tints the icon so a row that needs action soon stands out when scanning the list.
+  tone?: "danger" | "warning";
+  // Read out after the title, since screen readers skip the badges inside a button.
+  spokenNote?: string;
 };
 
-export function Row({ title, detail, meta, badges, icon: Icon, onPress, last }: RowProps) {
+export function Row({ title, detail, meta, badges, icon: Icon, onPress, last, tone, spokenNote }: RowProps) {
+  const iconTone = tone ? BADGE[tone] : undefined;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={[title, detail, meta].filter(Boolean).join(", ")}
+      accessibilityLabel={[title, spokenNote, detail, meta].filter(Boolean).join(", ")}
       onPress={onPress}
       style={({ pressed }) => [s.row, last && { borderBottomWidth: 0 }, pressed && { backgroundColor: color.canvas }]}
     >
       {Icon ? (
-        <View style={s.rowIcon}>
-          <Icon size={18} color={color.inkMuted} strokeWidth={2} />
+        <View style={[s.rowIcon, iconTone && { backgroundColor: iconTone.bg, borderWidth: 1, borderColor: iconTone.edge }]}>
+          <Icon size={18} color={iconTone ? iconTone.fg : color.inkMuted} strokeWidth={iconTone ? 2.4 : 2} />
         </View>
       ) : null}
       <View style={{ flex: 1, minWidth: 0 }}>

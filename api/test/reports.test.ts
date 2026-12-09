@@ -283,6 +283,53 @@ describe("supervisor", () => {
   });
 });
 
+describe("waiting count", () => {
+  const waiting = async (userId: string) => request(app).get("/reports/waiting").set("Authorization", await as(userId));
+
+  it("counts reports sent for review in the supervisor's own house, with the A+ and A suggestions", async () => {
+    await draft();
+    expect((await waiting(w.supervisor)).body).toEqual({ waiting: 0, suggested_a_plus: 0, suggested_a: 0, latest_submitted_at: null });
+
+    const staff = await as(w.staff);
+    for (const level of ["A+", "A", "B", null]) {
+      const reportId = await draft();
+      if (level) await request(app).patch(`/reports/${reportId}`).set("Authorization", staff).send({ suggested_level: level });
+      await request(app).post(`/reports/${reportId}/submit`).set("Authorization", staff);
+    }
+    const res = await waiting(w.supervisor);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ waiting: 4, suggested_a_plus: 1, suggested_a: 1 });
+
+    const [latest] = await q<{ at: Date }>("SELECT max(submitted_at) AS at FROM reports");
+    expect(new Date(res.body.latest_submitted_at).getTime()).toBe(latest!.at.getTime());
+    expect((await waiting(w.otherSupervisor)).body.waiting).toBe(0);
+  });
+
+  it("stops counting a report once it is sent back or approved", async () => {
+    const back = await submitted();
+    const done = await submitted();
+    const sup = await as(w.supervisor);
+    expect((await waiting(w.supervisor)).body.waiting).toBe(2);
+    await request(app).post(`/reports/${back}/return`).set("Authorization", sup).send({ reason: "Add the time." });
+    expect((await waiting(w.supervisor)).body.waiting).toBe(1);
+    await request(app)
+      .patch(`/reports/${done}`)
+      .set("Authorization", sup)
+      .send({ fields: { ddd_code: "IN216", guardian_notified_at: "2026-11-04T20:00:00Z", guardian_notified_by: "phone" } })
+      .expect(200);
+    await request(app).post(`/reports/${done}/approve`).set("Authorization", sup).send({ confirmed_level: "B" }).expect(200);
+    expect((await waiting(w.supervisor)).body).toMatchObject({ waiting: 0, latest_submitted_at: null });
+  });
+
+  it("is for supervisors only, and leaves no trace in the audit log", async () => {
+    await submitted();
+    expect((await waiting(w.staff)).status).toBe(403);
+    const before = (await q("SELECT 1 FROM audit_log")).length;
+    await waiting(w.supervisor);
+    expect((await q("SELECT 1 FROM audit_log")).length).toBe(before);
+  });
+});
+
 describe("house location", () => {
   const AT_HOUSE = "40.7960,-74.3150,15";
   const AT_HOME = "40.7357,-74.1724,10";

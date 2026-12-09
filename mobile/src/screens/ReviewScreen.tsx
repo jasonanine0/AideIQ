@@ -334,8 +334,13 @@ export function ReviewScreen({ navigation, route }: NativeStackScreenProps<Super
               </Field>
               <Field
                 label="Reporting level"
-                hint={report.suggested_level ? `Suggested from the recording: ${report.suggested_level}. You decide.` : undefined}
+                hint={report.suggested_level === "B" ? "Suggested from the recording: B. You decide." : undefined}
               >
+                {report.suggested_level === "A+" || report.suggested_level === "A" ? (
+                  <Notice tone={report.suggested_level === "A+" ? "danger" : "warning"} title={`The recording suggests ${report.suggested_level}`}>
+                    {`If you agree: ${LEVEL_HELP[report.suggested_level]} You decide the level.`}
+                  </Notice>
+                ) : null}
                 <Choice
                   options={(["A+", "A", "B"] as const).map((l) => ({ label: l, value: l }))}
                   value={level}

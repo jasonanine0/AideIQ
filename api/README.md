@@ -111,6 +111,7 @@ npm run typecheck
 | DELETE | `/shifts/:id` | supervisor | remove a shift that hasn't started, or end one under way now |
 | POST | `/reports` | staff | new draft `{ client_id, fields?, transcript? }` |
 | GET | `/reports?status=` | signed in | list what you are allowed to see |
+| GET | `/reports/waiting` | supervisor | `{ waiting, suggested_a_plus, suggested_a, latest_submitted_at }` for your house: counts only, no report contents, so the app can poll it each minute |
 | GET | `/reports/:id` | signed in | one report |
 | PATCH | `/reports/:id` | owner or supervisor | merge `fields`, staff may set `transcript` |
 | POST | `/reports/:id/recording` | staff | audio body (`audio/wav`, `audio/aac`, `audio/webm` and others); fills blank answers, returns the report plus `filled_from_recording` |
