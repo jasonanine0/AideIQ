@@ -6,7 +6,6 @@ Rules for every item: it must change real behaviour or real docs, come with test
 
 ## Up next
 
-- [ ] DDD code picklist: a list of Circular #14 incident codes filtered by incident type, replacing free text. Check the codes against the official DC14 PDF and cite it in the code.
 - [ ] Report history: keep a copy of what staff sent each time, so after a send back the supervisor sees exactly what changed.
 - [ ] Offline drafts on the phone: keep typed answers on the device when saving fails, and send them when the connection comes back.
 - [ ] Background processing for recordings: accept the upload, return at once, process in the background, and let the app check for the result.
@@ -26,6 +25,7 @@ Rules for every item: it must change real behaviour or real docs, come with test
 
 ## Done
 
+- [x] DDD code picklist: a list of Circular #14 incident codes filtered by incident type, replacing free text. Check the codes against the official DC14 PDF and cite it in the code. (2026-12-10, 7e168e0)
 - [x] Alert the supervisor when a report is sent: a badge count on the review list that refreshes every minute while the app is open, and louder styling for A+ and A suggestions. (2026-12-09, 7d97f93)
 - [x] Supervisor can reset a staff member's password and unlock a locked account, with both written to the audit log (API and app). (2026-12-08, fae9ef1)
 - [x] Supervisor screen to add a staff account and show the temporary password once (API and app), replacing the command line for day to day use. (2026-12-07, 5507e67)
