@@ -1,6 +1,6 @@
 # Supervisor review: approve one report, send one back, and record a missing guardian call.
 # Run after staff_flow.py and voice_flow.py so there are reports waiting.
-import json, sys, urllib.request
+import json, re, sys, urllib.request
 from playwright.sync_api import sync_playwright, expect
 
 OUT = sys.argv[1]
@@ -46,11 +46,13 @@ with sync_playwright() as p:
     shot("r2_review_top")
     page.get_by_role("button", name="Approve").click()
     expect(page.get_by_text("Pick the reporting level first.")).to_be_visible()
-    page.get_by_placeholder("For example, IN216").fill("IN21")
+    # The code comes from the Circular #14 list, each with its level. Picking a level lower
+    # than the code's gets a warning, and it goes once the two agree.
+    page.get_by_role("radio", name=re.compile(r"^IN216, level A,")).click()
     page.get_by_role("radio", name="B", exact=True).click()
-    page.get_by_role("button", name="Approve").click()
-    expect(page.get_by_text("Two letters and three numbers")).to_be_visible()
-    page.get_by_placeholder("For example, IN216").fill("IN216")
+    expect(page.get_by_text("Circular #14 lists IN216 as level A, higher than the B you picked")).to_be_visible()
+    page.get_by_role("radio", name=re.compile(r"^IN214, level B,")).click()
+    expect(page.get_by_text("Circular #14 lists IN216")).to_have_count(0)
     shot("r3_review_ready")
     page.get_by_role("button", name="Approve").click()
     expect(page.get_by_role("heading", name="Approved as level B")).to_be_visible(timeout=10000)
@@ -68,7 +70,12 @@ with sync_playwright() as p:
     # 2. The report with no guardian call: approval must be blocked until it's recorded.
     page.get_by_text("C.D.: Medical").click()
     expect(page.get_by_text("Staff didn't record this")).to_be_visible()
-    page.get_by_placeholder("For example, IN216").fill("MD101")
+    # A medical report offers the medical and Danielle's Law codes first, the rest on request.
+    expect(page.get_by_role("radio", name=re.compile(r"^IN216,"))).to_have_count(0)
+    page.get_by_text("Show every code").click()
+    expect(page.get_by_role("radio", name=re.compile(r"^IN216,"))).to_have_count(1)
+    page.get_by_text('Show only codes for "Medical"').click()
+    page.get_by_role("radio", name=re.compile(r"^MD220, level A,")).click()
     page.get_by_role("radio", name="A", exact=True).click()
     page.get_by_role("button", name="Approve").click()
     expect(page.get_by_text("Still needed before approving")).to_be_visible(timeout=10000)

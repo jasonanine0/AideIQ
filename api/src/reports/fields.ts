@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { dddCode } from "./dddCodes.js";
 
 // Sources (checked 2026-11-05):
 // NJ DDD Division Circular #14, "Reporting Unusual Incidents", effective 2007-11-01
@@ -33,8 +34,8 @@ export const ReportFields = z
     discovered_date: z.iso.date(),
     discovered_time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "use 24 hour HH:MM"),
     incident_type: text(100),
-    // Circular #14 incident code, two letters and three digits (for example IN216).
-    ddd_code: z.string().regex(/^[A-Z]{2}\d{3}$/, "two letters and three digits"),
+    // A Circular #14 community incident code (for example IN216), from the list in dddCodes.ts.
+    ddd_code: z.string().refine((c) => dddCode(c) !== undefined, "not a Circular #14 community incident code"),
     description: text(5000),
     antecedent: text(2000),
     actions_taken: text(3000),
@@ -80,7 +81,8 @@ export function missingForSubmit(fields: ReportFields): (keyof ReportFields)[] {
 // if it happened late, the report still says so truthfully and carries a warning.
 export function missingForApproval(fields: ReportFields): (keyof ReportFields)[] {
   const missing = missingForSubmit(fields);
-  if (!fields.ddd_code) missing.push("ddd_code");
+  // A code saved before the list existed may be a typo, so it has to be picked again.
+  if (!fields.ddd_code || !dddCode(fields.ddd_code)) missing.push("ddd_code");
   if (!fields.guardian_notified_at) missing.push("guardian_notified_at");
   if (!fields.guardian_notified_by) missing.push("guardian_notified_by");
   return missing;

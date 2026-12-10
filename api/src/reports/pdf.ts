@@ -1,4 +1,5 @@
 import PDFDocument from "pdfkit";
+import { dddCode } from "./dddCodes.js";
 import { complianceWarnings, type ReportFields } from "./fields.js";
 
 export type PdfInput = {
@@ -90,7 +91,7 @@ export function renderReportPdf(input: PdfInput): Promise<Buffer> {
   // Pairs that belong together sit side by side. A null slot leaves that column empty.
   type Item = [string, string | undefined] | null;
   const facts: Item[] = [
-    ["Client", `${input.client.initials}  (ID ${input.client.agencyClientId})`], ["DDD incident code", f.ddd_code],
+    ["Client", `${input.client.initials}  (ID ${input.client.agencyClientId})`], ["DDD incident code", codeWithLabel(f.ddd_code)],
     ["Incident type", f.incident_type], ["Date and time", localWhen(f.incident_date, f.incident_time)],
     ["Location", f.location], discovered ? ["Discovered", discovered] : null,
     ["Reported by", input.staffName], ["Sent for review", input.submittedAt ? nj(input.submittedAt) : undefined],
@@ -184,4 +185,11 @@ export function renderReportPdf(input: PdfInput): Promise<Buffer> {
 
   doc.end();
   return done;
+}
+
+// "IN216, Self injury, major", so a reader doesn't need the circular open to follow the code.
+function codeWithLabel(code?: string): string | undefined {
+  if (!code) return undefined;
+  const known = dddCode(code);
+  return known ? `${code}, ${known.label}` : code;
 }

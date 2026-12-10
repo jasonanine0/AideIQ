@@ -11,8 +11,8 @@ import { WhenInput } from "../report/WhenInput";
 import { Check, ClipboardCheck, FileDown, FileText, HeartPulse, MapPin, Phone, Undo2 } from "lucide-react-native";
 import { color, space, type } from "../theme";
 import { Button, Choice, Detail, Field, Input, Loading, Notice, Section } from "../ui";
-
-const DDD_CODE = /^[A-Z]{2}\d{3}$/;
+import { CodePicker } from "../review/CodePicker";
+import { findCode, levelMismatch } from "../review/dddCodes";
 
 // From NJ DDD Circular #14 and the DDD quick reference guide (see api/src/reports/fields.ts).
 const LEVEL_HELP: Record<Level, string> = {
@@ -35,8 +35,7 @@ export function ReviewScreen({ navigation, route }: NativeStackScreenProps<Super
   const [header, setHeader] = useState({ client: "", staff: "" });
   const [loadError, setLoadError] = useState<string>();
 
-  const [code, setCode] = useState("");
-  const [codeError, setCodeError] = useState<string>();
+  const [code, setCode] = useState<string>();
   const [level, setLevel] = useState<Level>();
   const [guardianBy, setGuardianBy] = useState<NoticeMethod>();
   const [guardianDate, setGuardianDate] = useState<string>();
@@ -57,7 +56,8 @@ export function ReviewScreen({ navigation, route }: NativeStackScreenProps<Super
     Promise.all([api.report(route.params.id), api.clients(), api.staff()])
       .then(([r, clients, staff]) => {
         setReport(r);
-        setCode(r.fields.ddd_code ?? "");
+        // A code typed before the picker existed may not be a real one; it has to be picked again.
+        setCode(findCode(r.fields.ddd_code)?.code);
         const c = clients.find((x) => x.id === r.client_id);
         setHeader({
           client: c ? `${c.initials}, ID ${c.agency_client_id}` : "",
@@ -79,11 +79,14 @@ export function ReviewScreen({ navigation, route }: NativeStackScreenProps<Super
     }
   };
 
-  // Saves a valid code quietly when the box loses focus. A bad code is only flagged when
-  // approving, so an error appearing mid tap never shifts the buttons under a finger.
-  const saveCode = async () => {
-    const value = code.trim().toUpperCase();
-    if (DDD_CODE.test(value) && value !== report?.fields.ddd_code) await save({ ddd_code: value });
+  // Saved as soon as it's picked. If the save fails the pick is undone, so the screen never
+  // shows a code the server doesn't have.
+  const pickCode = async (value: string) => {
+    if (value === code) return;
+    const before = code;
+    setCode(value);
+    setActionError(undefined);
+    if (!(await save({ ddd_code: value }))) setCode(before);
   };
 
   // Recorded only once both how and when are known, since the API stores them together.
@@ -98,14 +101,8 @@ export function ReviewScreen({ navigation, route }: NativeStackScreenProps<Super
       setActionError("Pick the reporting level first.");
       return;
     }
-    const typed = code.trim().toUpperCase();
-    if (typed && !DDD_CODE.test(typed)) {
-      setCodeError("Two letters and three numbers, for example IN216.");
-      return;
-    }
     setBusy("approve");
     try {
-      if (typed && typed !== report?.fields.ddd_code && !(await save({ ddd_code: typed }))) return;
       const r = await api.approve(route.params.id, level);
       setReport(r);
       setOutcome({ kind: "approved", level });
@@ -315,22 +312,13 @@ export function ReviewScreen({ navigation, route }: NativeStackScreenProps<Super
             <Section title="Your review" icon={ClipboardCheck}>
               <Field
                 label={QUESTIONS.ddd_code}
-                hint={`Staff picked "${f.incident_type ?? "no type"}". Use the matching Circular #14 code.`}
-                error={codeError}
+                hint={
+                  f.incident_type
+                    ? `Staff picked "${f.incident_type}". These are the Circular #14 codes for it, with each code's level.`
+                    : "Staff didn't pick a type. These are all the Circular #14 community codes, with each code's level."
+                }
               >
-                <Input
-                  value={code}
-                  onChangeText={(t) => {
-                    setCode(t.toUpperCase());
-                    setCodeError(undefined);
-                  }}
-                  onBlur={() => void saveCode()}
-                  placeholder="For example, IN216"
-                  autoCapitalize="characters"
-                  autoCorrect={false}
-                  maxLength={5}
-                  invalid={!!codeError}
-                />
+                <CodePicker incidentType={f.incident_type} value={code} onPick={(c) => void pickCode(c)} />
               </Field>
               <Field
                 label="Reporting level"
@@ -350,11 +338,16 @@ export function ReviewScreen({ navigation, route }: NativeStackScreenProps<Super
                   }}
                 />
                 {level ? <Text style={[type.hint, { marginTop: space.sm }]}>{LEVEL_HELP[level]}</Text> : null}
+                {levelMismatch(code, level) ? (
+                  <View style={{ marginTop: space.md }}>
+                    <Notice tone="warning">{levelMismatch(code, level)!}</Notice>
+                  </View>
+                ) : null}
               </Field>
             </Section>
           ) : (
             <Section title="Review" icon={ClipboardCheck}>
-              <Detail label="DDD code" value={f.ddd_code} />
+              <Detail label="DDD code" value={f.ddd_code ? [f.ddd_code, findCode(f.ddd_code)?.label].filter(Boolean).join(", ") : undefined} />
               <Detail label="Level" value={report.confirmed_level ?? undefined} last />
             </Section>
           )}

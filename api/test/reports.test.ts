@@ -210,6 +210,14 @@ describe("staff", () => {
     expect(res.status).toBe(400);
   });
 
+  it("refuses a DDD code that isn't in Circular #14's community list", async () => {
+    const reportId = await submitted();
+    const sup = await as(w.supervisor);
+    const res = await request(app).patch(`/reports/${reportId}`).set("Authorization", sup).send({ fields: { ddd_code: "MD101" } });
+    expect(res.status).toBe(400);
+    await request(app).patch(`/reports/${reportId}`).set("Authorization", sup).send({ fields: { ddd_code: "MD212" } }).expect(200);
+  });
+
   it("cannot send unknown fields", async () => {
     const res = await request(app)
       .post("/reports")
@@ -656,7 +664,7 @@ describe("PDF export", () => {
     expect(res.headers["content-disposition"]).toMatch(/^attachment; filename="incident-T-1-\d{4}-\d{2}-\d{2}\.pdf"$/);
     expect(res.headers["cache-control"]).toBe("no-store");
     const text = await pdfText(res.body);
-    for (const expected of ["Unusual Incident Report", "Test Agency", "House A", "A.A.", "ID T-1", "IN216", "Fall", "Living room",
+    for (const expected of ["Unusual Incident Report", "Test Agency", "House A", "A.A.", "ID T-1", "IN216, Self injury, major", "Fall", "Living room",
       "Demo client slipped", "Staff One", "Supervisor A", "By phone", "Page 1 of 1", "Confidential"]) {
       expect(text).toContain(expected);
     }

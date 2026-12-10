@@ -81,6 +81,7 @@ npm run typecheck
 | Supervisors see their own house only, never drafts | same |
 | Submit is refused until required fields are filled, and lists what is missing | `src/reports/fields.ts` |
 | Approval also needs a Circular #14 code and when and how the guardian was told; levels are A+, A or B | `missingForApproval` |
+| The code must be one of the 81 community codes in Appendix C of Circular #14, listed with their levels in `src/reports/dddCodes.ts`. Anything else is refused, and a code saved before the list existed counts as missing until one is picked. The PDF prints the code with a short plain label. | `src/reports/dddCodes.ts` |
 | Warns if the guardian was not told by phone or in person within two hours (Komninos' Law) | `complianceWarnings` |
 | Supervisors can edit fields, not the original transcript | `PATCH /reports/:id` |
 | Approved reports cannot change, even by direct SQL | database trigger |
@@ -146,6 +147,6 @@ People change their password from the app.
 
 1. Set `AUTH_MODE=password` with a strong `AUTH_JWT_SECRET` (or `entra` for a Microsoft agency), and create the supervisor accounts with `npm run user:add`. Supervisors then add their own staff.
 2. Keep `DATA_ENCRYPTION_KEY` in Azure Key Vault, not in a file.
-3. Check the levels and codes in `src/reports/fields.ts` against the current edition of NJ DDD Circular #14.
+3. Check the levels in `src/reports/fields.ts` and the codes in `src/reports/dddCodes.ts` against the current edition of NJ DDD Circular #14. The codes were last checked against the 2007 edition on 2026-12-10.
 4. Confirm the agency's Azure subscription is covered by Microsoft's HIPAA business associate agreement before voice is used with real incidents.
 5. Finish the compliance checklist in the pilot plan.
