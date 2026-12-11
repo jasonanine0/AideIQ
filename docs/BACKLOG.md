@@ -6,7 +6,7 @@ Rules for every item: it must change real behaviour or real docs, come with test
 
 ## Up next
 
-- [ ] Report history: keep a copy of what staff sent each time, so after a send back the supervisor sees exactly what changed.
+- [ ] Report history, part 2: on the review screen, show what staff changed since the send back (each answer before and after, and the note they were answering), from `GET /reports/:id/history`, with a browser test.
 - [ ] Offline drafts on the phone: keep typed answers on the device when saving fails, and send them when the connection comes back.
 - [ ] Background processing for recordings: accept the upload, return at once, process in the background, and let the app check for the result.
 - [ ] Staff who work in more than one house: a user to residence link table, with the location check using the house they pick at sign in.

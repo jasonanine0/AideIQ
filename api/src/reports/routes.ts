@@ -8,6 +8,7 @@ import { inTransaction, type Db } from "../db/pool.js";
 import { HttpError, notFound } from "../errors.js";
 import { VoiceError, type VoiceService } from "../voice/azure.js";
 import { fillBlanks, toFields } from "../voice/extract.js";
+import { sendsFrom, type Version } from "./history.js";
 import { renderReportPdf } from "./pdf.js";
 import { INCIDENT_LEVELS, ReportFields, complianceWarnings, missingForApproval, missingForSubmit } from "./fields.js";
 
@@ -134,6 +135,16 @@ export function reportsRouter(db: Db, cipher: FieldCipher, voice: VoiceOptions =
 
   const who = (req: Request) => ({ userId: req.user!.id, ip: req.ip });
 
+  // Keeps a copy of the report as it stands, so a later send can be compared with it.
+  // The encrypted columns are copied as they are, so nothing is decrypted to do it.
+  async function keepVersion(tx: PoolClient, row: ReportRow, kind: Version["kind"], by: string, reasonEnc: string | null = null) {
+    await tx.query(
+      `INSERT INTO report_versions (report_id, kind, by_user, fields_enc, transcript_enc, reason_enc)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [row.id, kind, by, row.fields_enc, row.transcript_enc, reasonEnc],
+    );
+  }
+
   router.post("/", requireRole("staff"), async (req, res) => {
     const user = req.user!;
     const body = parse(CreateBody, req.body);
@@ -204,6 +215,31 @@ export function reportsRouter(db: Db, cipher: FieldCipher, voice: VoiceOptions =
       return r;
     });
     res.json(present(row));
+  });
+
+  // Every time staff sent the report, and for each send after a send back, which answers
+  // they changed and the note they were answering. Supervisors only: staff already see
+  // their own returned report, and nothing once it is sent.
+  router.get("/:id/history", requireRole("supervisor"), async (req, res) => {
+    const versions = await inTx(async (tx) => {
+      const r = await lockVisible(tx, req.user!, req.params.id as string);
+      const { rows } = await tx.query<{
+        kind: Version["kind"]; by_user: string; at: Date; fields_enc: string; transcript_enc: string | null; reason_enc: string | null;
+      }>("SELECT kind, by_user, at, fields_enc, transcript_enc, reason_enc FROM report_versions WHERE report_id = $1 ORDER BY id", [r.id]);
+      await audit(tx, { ...who(req), action: "report.history", reportId: r.id });
+      return rows;
+    });
+    const sends = sendsFrom(
+      versions.map((v) => ({
+        kind: v.kind,
+        by: v.by_user,
+        at: v.at,
+        fields: cipher.decryptJson<ReportFields>(v.fields_enc),
+        transcript: v.transcript_enc ? cipher.decrypt(v.transcript_enc) : null,
+        reason: v.reason_enc ? cipher.decrypt(v.reason_enc) : null,
+      })),
+    );
+    res.json({ sends });
   });
 
   router.patch("/:id", async (req, res) => {
@@ -323,6 +359,7 @@ export function reportsRouter(db: Db, cipher: FieldCipher, voice: VoiceOptions =
           WHERE id = $1 RETURNING *`,
         [current.id],
       );
+      await keepVersion(tx, rows[0]!, "sent", req.user!.id);
       await audit(tx, { ...who(req), action: "report.submit", reportId: current.id });
       return rows[0]!;
     });
@@ -335,10 +372,12 @@ export function reportsRouter(db: Db, cipher: FieldCipher, voice: VoiceOptions =
     const row = await inTx(async (tx) => {
       const current = await lockVisible(tx, req.user!, req.params.id as string);
       if (current.status !== "submitted") throw new HttpError(409, "bad_status", `Report is ${current.status}`);
+      const reasonEnc = cipher.encrypt(reason);
       const { rows } = await tx.query<ReportRow>(
         `UPDATE reports SET status = 'returned', return_reason_enc = $2, updated_at = now() WHERE id = $1 RETURNING *`,
-        [current.id, cipher.encrypt(reason)],
+        [current.id, reasonEnc],
       );
+      await keepVersion(tx, rows[0]!, "returned", req.user!.id, reasonEnc);
       await audit(tx, { ...who(req), action: "report.return", reportId: current.id });
       return rows[0]!;
     });

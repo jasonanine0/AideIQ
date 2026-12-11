@@ -4,6 +4,7 @@ import type { Db } from "./db/pool.js";
 export type AuditAction =
   | "report.create"
   | "report.view"
+  | "report.history"
   | "report.edit"
   | "report.record"
   | "report.submit"

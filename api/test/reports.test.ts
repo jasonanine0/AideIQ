@@ -291,6 +291,101 @@ describe("supervisor", () => {
   });
 });
 
+describe("report history", () => {
+  const history = async (reportId: string, userId = w.supervisor) =>
+    request(app).get(`/reports/${reportId}/history`).set("Authorization", await as(userId));
+
+  it("shows a first send with nothing changed", async () => {
+    const reportId = await submitted();
+    const res = await history(reportId);
+    expect(res.status).toBe(200);
+    expect(res.body.sends).toHaveLength(1);
+    expect(res.body.sends[0]).toMatchObject({ number: 1, sent_by: w.staff, sent_back: null, changed: [], transcript_changed: false });
+  });
+
+  it("after a send back, shows only what staff changed and the note they were answering", async () => {
+    const reportId = await submitted();
+    const sup = await as(w.supervisor);
+    const staff = await as(w.staff);
+
+    // Filled in by the supervisor while reviewing, so it must not count as a staff change.
+    await request(app).patch(`/reports/${reportId}`).set("Authorization", sup).send({ fields: { ddd_code: "IN216" } }).expect(200);
+    await request(app).post(`/reports/${reportId}/return`).set("Authorization", sup).send({ reason: "Say where in the living room." }).expect(200);
+
+    await request(app)
+      .patch(`/reports/${reportId}`)
+      .set("Authorization", staff)
+      .send({ fields: { location: "Living room, by the couch", antecedent: "Client had just woken from a nap." }, transcript: "She stood up too fast." })
+      .expect(200);
+    await request(app).post(`/reports/${reportId}/submit`).set("Authorization", staff).expect(200);
+
+    const { body } = await history(reportId);
+    expect(body.sends).toHaveLength(2);
+    const [first, second] = body.sends;
+    expect(first.changed).toEqual([]);
+    expect(second).toMatchObject({
+      number: 2,
+      sent_by: w.staff,
+      sent_back: { by: w.supervisor, reason: "Say where in the living room." },
+      transcript_changed: true,
+    });
+    expect(second.changed).toEqual([
+      { field: "location", before: "Living room", after: "Living room, by the couch" },
+      { field: "antecedent", before: null, after: "Client had just woken from a nap." },
+    ]);
+  });
+
+  it("shows a cleared answer as changed to null", async () => {
+    const reportId = await submitted();
+    await request(app).post(`/reports/${reportId}/return`).set("Authorization", await as(w.supervisor)).send({ reason: "Check the injury answer." }).expect(200);
+    const staff = await as(w.staff);
+    await request(app).patch(`/reports/${reportId}`).set("Authorization", staff).send({ fields: { medical_attention: null } }).expect(200);
+    await request(app).patch(`/reports/${reportId}`).set("Authorization", staff).send({ fields: { medical_attention: false } }).expect(200);
+    await request(app).patch(`/reports/${reportId}`).set("Authorization", staff).send({ fields: { witnesses: ["Staff Two"] } }).expect(200);
+    await request(app).post(`/reports/${reportId}/submit`).set("Authorization", staff).expect(200);
+
+    // Cleared and typed back the same is no change; a new answer is.
+    const { body } = await history(reportId);
+    expect(body.sends[1].changed).toEqual([{ field: "witnesses", before: null, after: ["Staff Two"] }]);
+    expect(body.sends[1].transcript_changed).toBe(false);
+  });
+
+  it("keeps the history once the report is approved", async () => {
+    const reportId = await submitted();
+    const sup = await as(w.supervisor);
+    await request(app)
+      .patch(`/reports/${reportId}`)
+      .set("Authorization", sup)
+      .send({ fields: { ddd_code: "IN216", guardian_notified_at: "2026-11-04T20:00:00Z", guardian_notified_by: "phone" } })
+      .expect(200);
+    await request(app).post(`/reports/${reportId}/approve`).set("Authorization", sup).send({ confirmed_level: "B" }).expect(200);
+    expect((await history(reportId)).body.sends).toHaveLength(1);
+  });
+
+  it("is for supervisors of the report's own house only", async () => {
+    const reportId = await submitted();
+    expect((await history(reportId, w.staff)).status).toBe(403);
+    expect((await history(reportId, w.otherSupervisor)).status).toBe(404);
+    expect((await history(await draft(), w.supervisor)).status).toBe(404);
+  });
+
+  it("is in the audit log, stored encrypted, and can't be rewritten", async () => {
+    const reportId = await submitted();
+    await request(app).post(`/reports/${reportId}/return`).set("Authorization", await as(w.supervisor)).send({ reason: "Name the couch." }).expect(200);
+    await history(reportId);
+
+    const trail = await q<{ action: string }>("SELECT action FROM audit_log WHERE report_id = $1 ORDER BY id", [reportId]);
+    expect(trail.map((t) => t.action)).toEqual(["report.create", "report.submit", "report.return", "report.history"]);
+
+    const rows = await q<{ fields_enc: string; reason_enc: string | null }>("SELECT fields_enc, reason_enc FROM report_versions WHERE report_id = $1", [reportId]);
+    expect(rows).toHaveLength(2);
+    for (const r of rows) expect(`${r.fields_enc} ${r.reason_enc}`).not.toMatch(/couch/i);
+
+    await expect(db.query("UPDATE report_versions SET by_user = by_user")).rejects.toThrow(/append only/);
+    await expect(db.query("DELETE FROM report_versions")).rejects.toThrow(/append only/);
+  });
+});
+
 describe("waiting count", () => {
   const waiting = async (userId: string) => request(app).get("/reports/waiting").set("Authorization", await as(userId));
 

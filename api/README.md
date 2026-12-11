@@ -85,8 +85,9 @@ npm run typecheck
 | Warns if the guardian was not told by phone or in person within two hours (Komninos' Law) | `complianceWarnings` |
 | Supervisors can edit fields, not the original transcript | `PATCH /reports/:id` |
 | Approved reports cannot change, even by direct SQL | database trigger |
+| Each send and each send back keeps an encrypted copy of the report, and of the send back's note. A send is compared with the send back before it, so what a supervisor filled in while reviewing never shows as a staff change. The copies can only be added to, never changed or deleted. History starts from this release: reports sent earlier show only later sends. | `report_versions`, `src/reports/history.ts` |
 | Report fields, transcripts and return reasons are AES-256-GCM encrypted before storage | `src/crypto.ts` |
-| Every create, view, edit, submit, return and approve is logged, and so is every shift change, every staff account added, every password reset and every unlock, naming who it was about | `audit_log`, append only by trigger |
+| Every create, view, history view, edit, submit, return and approve is logged, and so is every shift change, every staff account added, every password reset and every unlock, naming who it was about | `audit_log`, append only by trigger |
 | Reports you may not see return 404, not 403, so their existence is never confirmed | `lockVisible` |
 | Logs never contain request bodies or report contents | `src/errors.ts` |
 | Only approved reports can be exported, and every export is in the audit log | `GET /reports/:id/pdf` |
@@ -114,6 +115,7 @@ npm run typecheck
 | GET | `/reports?status=` | signed in | list what you are allowed to see |
 | GET | `/reports/waiting` | supervisor | `{ waiting, suggested_a_plus, suggested_a, latest_submitted_at }` for your house: counts only, no report contents, so the app can poll it each minute |
 | GET | `/reports/:id` | signed in | one report |
+| GET | `/reports/:id/history` | supervisor | `{ sends }`: each time staff sent the report, and for a send after a send back, the note it answers (`sent_back`), the answers staff changed since (`changed`, each `{ field, before, after }`, null for no answer) and whether the transcript changed |
 | PATCH | `/reports/:id` | owner or supervisor | merge `fields`, staff may set `transcript` |
 | POST | `/reports/:id/recording` | staff | audio body (`audio/wav`, `audio/aac`, `audio/webm` and others); fills blank answers, returns the report plus `filled_from_recording` |
 | POST | `/reports/:id/submit` | staff | send to supervisor |
