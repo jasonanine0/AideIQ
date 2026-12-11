@@ -25,6 +25,7 @@ Rules for every item: it must change real behaviour or real docs, come with test
 
 ## Done
 
+- [x] Report history, part 1: keep an encrypted copy of the report at each send and send back, and `GET /reports/:id/history` for what staff changed after a send back (API). (2026-12-11, b692879)
 - [x] DDD code picklist: a list of Circular #14 incident codes filtered by incident type, replacing free text. Check the codes against the official DC14 PDF and cite it in the code. (2026-12-10, 7e168e0)
 - [x] Alert the supervisor when a report is sent: a badge count on the review list that refreshes every minute while the app is open, and louder styling for A+ and A suggestions. (2026-12-09, 7d97f93)
 - [x] Supervisor can reset a staff member's password and unlock a locked account, with both written to the audit log (API and app). (2026-12-08, fae9ef1)
