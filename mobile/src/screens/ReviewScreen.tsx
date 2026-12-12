@@ -3,16 +3,17 @@ import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, View, type ScrollViewInstance } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ApiError } from "../api/client";
-import type { FieldKey, Level, NoticeMethod, Report, ReportFields } from "../api/types";
+import type { FieldKey, Level, NoticeMethod, Report, ReportFields, ReportSend } from "../api/types";
 import { useSignedIn } from "../auth/session";
 import type { SupervisorRoutes } from "../navigation";
-import { QUESTIONS, guardianWarning, formatWhen, localDate, toIso } from "../report/questions";
+import { INJURY_TEXT, QUESTIONS, guardianWarning, formatWhen, localDate, toIso } from "../report/questions";
 import { WhenInput } from "../report/WhenInput";
 import { Check, ClipboardCheck, FileDown, FileText, HeartPulse, MapPin, Phone, Undo2 } from "lucide-react-native";
 import { color, space, type } from "../theme";
 import { Button, Choice, Detail, Field, Input, Loading, Notice, Section } from "../ui";
 import { CodePicker } from "../review/CodePicker";
 import { findCode, levelMismatch } from "../review/dddCodes";
+import { StaffChanges } from "../review/StaffChanges";
 
 // From NJ DDD Circular #14 and the DDD quick reference guide (see api/src/reports/fields.ts).
 const LEVEL_HELP: Record<Level, string> = {
@@ -20,8 +21,6 @@ const LEVEL_HELP: Record<Level, string> = {
   A: "Phone DDD right away. Written report the same working day, or the next if after hours.",
   B: "Written report by the next working day.",
 };
-
-const INJURY_TEXT = { none: "None", minor: "Minor: first aid only", moderate: "Moderate: seen by a nurse or doctor", major: "Major: needs a hospital" };
 
 const yesNo = (v?: boolean) => (v === undefined ? undefined : v ? "Yes" : "No");
 const when = (date?: string, time?: string) =>
@@ -34,6 +33,8 @@ export function ReviewScreen({ navigation, route }: NativeStackScreenProps<Super
   const [report, setReport] = useState<Report>();
   const [header, setHeader] = useState({ client: "", staff: "" });
   const [loadError, setLoadError] = useState<string>();
+  const [sends, setSends] = useState<ReportSend[]>();
+  const [historyError, setHistoryError] = useState<string>();
 
   const [code, setCode] = useState<string>();
   const [level, setLevel] = useState<Level>();
@@ -66,6 +67,16 @@ export function ReviewScreen({ navigation, route }: NativeStackScreenProps<Super
       })
       .catch((e) => {
         if (!handleAuthError(e)) setLoadError(e instanceof ApiError ? e.message : "Couldn't open this report.");
+      });
+  }, [api, route.params.id, handleAuthError]);
+
+  // Loaded on its own so the report still opens if this fails; the card just says so.
+  useEffect(() => {
+    api
+      .history(route.params.id)
+      .then(setSends)
+      .catch((e) => {
+        if (!handleAuthError(e)) setHistoryError(e instanceof ApiError ? e.message : "Couldn't load what staff changed.");
       });
   }, [api, route.params.id, handleAuthError]);
 
@@ -224,6 +235,8 @@ export function ReviewScreen({ navigation, route }: NativeStackScreenProps<Super
               </View>
             </Notice>
           ) : null}
+
+          <StaffChanges sends={sends} staff={header.staff} error={historyError} />
 
           {guardianWarning(report.warnings, "supervisor") ? <Notice tone="warning">{guardianWarning(report.warnings, "supervisor")!}</Notice> : null}
 

@@ -1,4 +1,4 @@
-import type { FieldKey, ReportFields, Warning } from "../api/types";
+import type { FieldKey, InjuryLevel, ReportFields, Warning } from "../api/types";
 
 // The plain question staff see for each field. Written the way a supervisor would ask it.
 export const QUESTIONS: Record<FieldKey, string> = {
@@ -22,6 +22,14 @@ export const QUESTIONS: Record<FieldKey, string> = {
   law_enforcement_notified: "Were the police contacted?",
   notifications: "Who else was notified?",
   witnesses: "Who saw it happen?",
+};
+
+// How serious an injury was, in the words the supervisor sees.
+export const INJURY_TEXT: Record<InjuryLevel, string> = {
+  none: "None",
+  minor: "Minor: first aid only",
+  moderate: "Moderate: seen by a nurse or doctor",
+  major: "Major: needs a hospital",
 };
 
 // The API can flag both "not told yet" and "over 2 hours" at once. That means the call is

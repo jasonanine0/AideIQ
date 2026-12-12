@@ -53,6 +53,18 @@ export type Report = {
   updated_at: string;
 };
 
+// From GET /reports/:id/history. Each time staff sent the report. For a send that answered a
+// send back, the note and which answers staff changed since it, before and after.
+export type FieldChange = { field: FieldKey; before: unknown; after: unknown };
+export type ReportSend = {
+  number: number;
+  sent_at: string;
+  sent_by: string;
+  sent_back: { at: string; by: string; reason: string } | null;
+  changed: FieldChange[];
+  transcript_changed: boolean;
+};
+
 export type Me = {
   id: string;
   role: Role;
