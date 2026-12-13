@@ -6,7 +6,6 @@ Rules for every item: it must change real behaviour or real docs, come with test
 
 ## Up next
 
-- [ ] Offline drafts on the phone: keep typed answers on the device when saving fails, and send them when the connection comes back.
 - [ ] Background processing for recordings: accept the upload, return at once, process in the background, and let the app check for the result.
 - [ ] Staff who work in more than one house: a user to residence link table, with the location check using the house they pick at sign in.
 - [ ] Plain columns for non identifying fields (incident type, level, dates, house) so counts and dashboards don't need to decrypt every report.
@@ -24,6 +23,7 @@ Rules for every item: it must change real behaviour or real docs, come with test
 
 ## Done
 
+- [x] Offline drafts on the phone: keep typed answers on the device when saving fails, and send them when the connection comes back. (2026-12-13, bac7a52)
 - [x] Report history, part 2: on the review screen, show what staff changed since the send back (each answer before and after, and the note they were answering), from `GET /reports/:id/history`, with a browser test. (2026-12-12, 23b170d)
 - [x] Report history, part 1: keep an encrypted copy of the report at each send and send back, and `GET /reports/:id/history` for what staff changed after a send back (API). (2026-12-11, b692879)
 - [x] DDD code picklist: a list of Circular #14 incident codes filtered by incident type, replacing free text. Check the codes against the official DC14 PDF and cite it in the code. (2026-12-10, 7e168e0)
