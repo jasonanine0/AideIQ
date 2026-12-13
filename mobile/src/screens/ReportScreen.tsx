@@ -1,10 +1,11 @@
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, View, type ScrollViewInstance } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ApiError } from "../api/client";
 import type { FieldKey, Report, ReportFields } from "../api/types";
 import { useSignedIn } from "../auth/session";
+import { deviceStoreLasts } from "../auth/storage";
 import type { Routes } from "../navigation";
 import { INCIDENT_TYPES, QUESTIONS, guardianWarning, localDate, splitIso, stillNeeded, toIso } from "../report/questions";
 import { RecordPanel } from "../report/RecordPanel";
@@ -12,16 +13,33 @@ import type { RecordingResult } from "../report/recording";
 import { WhenInput } from "../report/WhenInput";
 import { Send, Clock, FileText, HandHelping, HeartPulse, Phone } from "lucide-react-native";
 import { diff } from "../report/diff";
+import { hopeless, overlay, unsentStore } from "../report/unsent";
+import { useEvery } from "../review/useEvery";
 import { color, space, type } from "../theme";
 import { Button, Choice, Field, Input, Loading, Notice, Section } from "../ui";
 
 const AUTOSAVE_MS = 1200;
+// How often to try again while answers are waiting on the device for a connection.
+const RETRY_MS = 20_000;
 const YES_NO = [
   { label: "Yes", value: true },
   { label: "No", value: false },
 ];
 
-type SaveState = { kind: "idle" } | { kind: "saving" } | { kind: "saved"; at: Date } | { kind: "failed"; message: string };
+type SaveState =
+  | { kind: "idle" }
+  | { kind: "saving" }
+  | { kind: "saved"; at: Date }
+  // Kept on the device and tried again every RETRY_MS.
+  | { kind: "waiting"; message: string }
+  // The server refused an answer. Trying again would get the same answer.
+  | { kind: "failed"; message: string };
+
+const WAITING = deviceStoreLasts
+  ? "Saved on this phone. It will send when you're back online."
+  : "Not saved yet. You're offline or the server is down. Keep this tab open and it will try again.";
+
+const editable = (r: Report) => r.status === "draft" || r.status === "returned";
 
 export function ReportScreen({ navigation, route }: NativeStackScreenProps<Routes, "Report">) {
   const { api, me, handleAuthError } = useSignedIn();
@@ -44,40 +62,61 @@ export function ReportScreen({ navigation, route }: NativeStackScreenProps<Route
   const latest = useRef<ReportFields>({});
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const scroll = useRef<ScrollViewInstance>(null);
+  const unsent = useMemo(() => unsentStore(me.id), [me.id]);
   latest.current = fields;
-
-  useEffect(() => {
-    Promise.all([api.report(route.params.id), api.clients()])
-      .then(([r, clients]) => {
-        setReport(r);
-        setFields(r.fields);
-        serverFields.current = r.fields;
-        setGuardianTold(r.fields.guardian_notified_at ? true : undefined);
-        const c = clients.find((x) => x.id === r.client_id);
-        setClientLabel(c ? `${c.initials}, ID ${c.agency_client_id}` : "");
-      })
-      .catch((e) => {
-        if (!handleAuthError(e)) setLoadError(e instanceof ApiError ? e.message : "Couldn't open this report.");
-      });
-  }, [api, route.params.id, handleAuthError]);
 
   const flush = useCallback(async (): Promise<boolean> => {
     clearTimeout(timer.current);
     const changes = diff(serverFields.current, latest.current);
-    if (Object.keys(changes).length === 0) return true;
+    if (Object.keys(changes).length === 0) {
+      setSave((s) => (s.kind === "waiting" ? { kind: "saved", at: new Date() } : s));
+      return true;
+    }
     setSave({ kind: "saving" });
+    // Keep the answers on the device before trying, so a dropped signal, a sign out or the app
+    // being closed mid save can't lose them. A full keychain shouldn't stop the save itself.
+    await unsent.keep(route.params.id, changes).catch(() => undefined);
     try {
       const r = await api.save(route.params.id, changes as ReportFields);
       serverFields.current = r.fields;
       setReport(r);
+      // Anything typed while the save was on its way is still unsent.
+      await unsent.keep(route.params.id, diff(r.fields, latest.current)).catch(() => undefined);
       setSave({ kind: "saved", at: new Date() });
       return true;
     } catch (e) {
+      if (hopeless(e)) await unsent.forget(route.params.id).catch(() => undefined);
       if (handleAuthError(e)) return false;
-      setSave({ kind: "failed", message: e instanceof ApiError && e.code !== "network" ? "Some answers weren't accepted." : "Not saved. You're offline or the server is down." });
+      if (e instanceof ApiError && e.status === 400) setSave({ kind: "failed", message: "Some answers weren't accepted." });
+      else if (e instanceof ApiError && e.code !== "network" && e.status < 500) setSave({ kind: "failed", message: e.message });
+      else setSave({ kind: "waiting", message: WAITING });
       return false;
     }
-  }, [api, route.params.id, handleAuthError]);
+  }, [api, route.params.id, handleAuthError, unsent]);
+
+  useEffect(() => {
+    Promise.all([api.report(route.params.id), api.clients()])
+      .then(async ([r, clients]) => {
+        // Answers left on the device by an earlier save that didn't reach the server go back on top,
+        // and are sent straight away. A report that can't be edited any more has no use for them.
+        const kept = editable(r) ? await unsent.read(r.id).catch(() => null) : null;
+        if (!editable(r)) await unsent.forget(r.id).catch(() => undefined);
+        const shown = kept ? overlay(r.fields, kept) : r.fields;
+        setReport(r);
+        setFields(shown);
+        serverFields.current = r.fields;
+        latest.current = shown;
+        setGuardianTold(shown.guardian_notified_at ? true : undefined);
+        const c = clients.find((x) => x.id === r.client_id);
+        setClientLabel(c ? `${c.initials}, ID ${c.agency_client_id}` : "");
+        if (kept) void flush();
+      })
+      .catch((e) => {
+        if (!handleAuthError(e)) setLoadError(e instanceof ApiError ? e.message : "Couldn't open this report.");
+      });
+  }, [api, route.params.id, handleAuthError, unsent, flush]);
+
+  useEvery(() => void flush(), RETRY_MS, save.kind === "waiting");
 
   // Save shortly after the last change, and again when leaving the screen.
   const update = (patch: ReportFields) => {
@@ -325,12 +364,15 @@ export function ReportScreen({ navigation, route }: NativeStackScreenProps<Route
             <Text style={type.small}>
               {needed.size === 0 ? "All required questions answered" : `${needed.size} required question${needed.size === 1 ? "" : "s"} left`}
             </Text>
-            <Text style={[type.small, save.kind === "failed" && { color: color.danger }]} accessibilityLiveRegion="polite">
+            <Text
+              style={[type.small, { flexShrink: 1, textAlign: "right" }, save.kind === "failed" && { color: color.danger }, save.kind === "waiting" && { color: color.warning }]}
+              accessibilityLiveRegion="polite"
+            >
               {save.kind === "saving"
                 ? "Saving…"
                 : save.kind === "saved"
                   ? `Saved ${save.at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`
-                  : save.kind === "failed"
+                  : save.kind === "failed" || save.kind === "waiting"
                     ? save.message
                     : ""}
             </Text>

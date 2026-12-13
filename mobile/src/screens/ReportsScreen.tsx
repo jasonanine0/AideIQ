@@ -1,13 +1,16 @@
 import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { RefreshControl, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ApiError } from "../api/client";
 import type { Client, Report } from "../api/types";
 import { useSignedIn } from "../auth/session";
+import { deviceStoreLasts } from "../auth/storage";
 import type { Routes } from "../navigation";
 import { formatWhen } from "../report/questions";
+import { sendUnsent, unsentStore } from "../report/unsent";
+import { useEvery } from "../review/useEvery";
 import { color, space, type } from "../theme";
 import { FilePen, FilePlus2, KeyRound, LogOut, Undo2 } from "lucide-react-native";
 import { AppHeader, Badge, Button, List, Notice, Row } from "../ui";
@@ -18,9 +21,15 @@ export function ReportsScreen({ navigation }: NativeStackScreenProps<Routes, "Re
   const [clients, setClients] = useState<Map<string, Client>>(new Map());
   const [error, setError] = useState<string>();
   const [refreshing, setRefreshing] = useState(false);
+  // Reports with answers still waiting on the device for a connection.
+  const [waiting, setWaiting] = useState(0);
+  const unsent = useMemo(() => unsentStore(me.id), [me.id]);
 
   const load = useCallback(async () => {
     try {
+      // Send answers left on the device first, so the list shows what the server now has.
+      const { left } = await sendUnsent(api.save, unsent).catch(() => ({ left: 0 }));
+      setWaiting(left);
       const [r, c] = await Promise.all([api.myReports(), api.clients()]);
       setReports(r);
       setClients(new Map(c.map((x) => [x.id, x])));
@@ -28,13 +37,14 @@ export function ReportsScreen({ navigation }: NativeStackScreenProps<Routes, "Re
     } catch (e) {
       if (!handleAuthError(e)) setError(e instanceof ApiError ? e.message : "Couldn't load your reports.");
     }
-  }, [api, handleAuthError]);
+  }, [api, handleAuthError, unsent]);
 
   useFocusEffect(
     useCallback(() => {
       void load();
     }, [load]),
   );
+  useEvery(() => void load(), 30_000, waiting > 0);
 
   const returned = reports?.filter((r) => r.status === "returned") ?? [];
   const drafts = reports?.filter((r) => r.status === "draft") ?? [];
@@ -64,6 +74,11 @@ export function ReportsScreen({ navigation }: NativeStackScreenProps<Routes, "Re
           </View>
 
           {error ? <Notice tone="danger">{error}</Notice> : null}
+          {waiting > 0 ? (
+            <Notice tone="warning" title="Not sent yet">
+              {`Your latest answers on ${waiting === 1 ? "1 report are" : `${waiting} reports are`} kept ${deviceStoreLasts ? "on this phone" : "in this tab"}. They will send when you're back online.`}
+            </Notice>
+          ) : null}
 
           {returned.length > 0 ? (
             <>
