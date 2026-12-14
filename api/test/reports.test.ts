@@ -728,6 +728,142 @@ describe("voice recording", () => {
     const rows = await q<{ action: string }>("SELECT action FROM audit_log WHERE report_id = $1 ORDER BY id", [reportId]);
     expect(rows.map((r) => r.action)).toContain("report.record");
   });
+
+  describe("in the background", () => {
+    // Holds speech until the test lets it go, so a test can look while it is still processing.
+    class GatedVoice extends StubVoice {
+      private open!: () => void;
+      private readonly gate = new Promise<void>((resolve) => (this.open = resolve));
+      release() {
+        this.open();
+      }
+      override async transcribe() {
+        await this.gate;
+        return super.transcribe();
+      }
+    }
+
+    const send = async (a: ReturnType<typeof createApp>, reportId: string, user = w.staff) =>
+      request(a).post(`/reports/${reportId}/recording`).set("Authorization", await as(user))
+        .set("Content-Type", "audio/wav").set("Prefer", "respond-async").send(AUDIO);
+    const check = async (a: ReturnType<typeof createApp>, reportId: string, recordingId: string, user = w.staff) =>
+      request(a).get(`/reports/${reportId}/recordings/${recordingId}`).set("Authorization", await as(user));
+    // Asks until the recording is no longer processing, the way the app will.
+    async function outcome(a: ReturnType<typeof createApp>, reportId: string, recordingId: string) {
+      for (let i = 0; i < 100; i++) {
+        const res = await check(a, reportId, recordingId);
+        expect(res.status).toBe(200);
+        if (res.body.status !== "processing") return res;
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      throw new Error("recording never finished");
+    }
+
+    it("answers at once, then fills the blank questions once processing is done", async () => {
+      const reportId = await draft({ location: "Kitchen" });
+      const stub = new GatedVoice("She slipped in the hallway and nobody was hurt.", { location: "Hallway", incident_type: "Fall", injury_occurred: false, suggested_level: "B" });
+      const a = voiceApp(stub);
+
+      const sent = await send(a, reportId);
+      expect(sent.status).toBe(202);
+      expect(sent.headers["preference-applied"]).toBe("respond-async");
+      expect(sent.body.status).toBe("processing");
+      expect(sent.headers.location).toBe(`/reports/${reportId}/recordings/${sent.body.id}`);
+
+      const waiting = await check(a, reportId, sent.body.id);
+      expect(waiting.body).toMatchObject({ status: "processing", filled_from_recording: null, error: null, report: null });
+      const untouched = await request(a).get(`/reports/${reportId}`).set("Authorization", await as(w.staff));
+      expect(untouched.body.transcript).toBeNull();
+
+      stub.release();
+      const done = await outcome(a, reportId, sent.body.id);
+      expect(done.body.status).toBe("done");
+      expect(done.body.filled_from_recording).toEqual(["incident_type", "injury_occurred"]);
+      // Staff typed Kitchen first, so the recording still does not overwrite it.
+      expect(done.body.report.fields).toEqual({ location: "Kitchen", incident_type: "Fall", injury_occurred: false });
+      expect(done.body.report.suggested_level).toBe("B");
+      expect(done.body.report.transcript).toMatch(/slipped in the hallway/);
+
+      const actions = await q<{ action: string }>("SELECT action FROM audit_log WHERE report_id = $1 ORDER BY id", [reportId]);
+      expect(actions.map((r) => r.action)).toEqual(expect.arrayContaining(["report.record", "report.view"]));
+      // Only the outcome is kept about the recording, never what was said.
+      const kept = await q("SELECT * FROM recordings WHERE id = $1", [sent.body.id]);
+      expect(JSON.stringify(kept)).not.toMatch(/hallway|slipped|Fall/i);
+    });
+
+    it("keeps the error when speech fails and leaves the report untouched", async () => {
+      const reportId = await draft({ location: "Kitchen" });
+      const a = voiceApp(new StubVoice("", {}, "transcribe"));
+      const sent = await send(a, reportId);
+      expect(sent.status).toBe(202);
+      const res = await outcome(a, reportId, sent.body.id);
+      expect(res.body.status).toBe("failed");
+      expect(res.body.error).toEqual({ code: "voice_failed", stage: "transcribe", message: expect.stringMatching(/still on your phone/) });
+      expect(res.body.report).toBeNull();
+      const after = await request(a).get(`/reports/${reportId}`).set("Authorization", await as(w.staff));
+      expect(after.body.fields).toEqual({ location: "Kitchen" });
+      expect(after.body.transcript).toBeNull();
+    });
+
+    it("says so when the recording was silent", async () => {
+      const reportId = await draft({});
+      const a = voiceApp(new StubVoice(""));
+      const res = await outcome(a, reportId, (await send(a, reportId)).body.id);
+      expect(res.body.error.code).toBe("no_speech");
+    });
+
+    it("adds nothing when the report was sent before the recording was done", async () => {
+      const reportId = await draft();
+      const stub = new GatedVoice("It happened in the van.", { antecedent: "Riding in the van" });
+      const a = voiceApp(stub);
+      const sent = await send(a, reportId);
+      expect((await request(a).post(`/reports/${reportId}/submit`).set("Authorization", await as(w.staff))).status).toBe(200);
+      stub.release();
+      const res = await outcome(a, reportId, sent.body.id);
+      expect(res.body.error.code).toBe("not_editable");
+      const [row] = await q<{ transcript_enc: string | null }>("SELECT transcript_enc FROM reports WHERE id = $1", [reportId]);
+      expect(row!.transcript_enc).toBeNull();
+    });
+
+    it("checks access before answering, and before sending audio anywhere", async () => {
+      const stub = new StubVoice("words");
+      const a = voiceApp(stub);
+      expect((await send(a, await submitted())).status).toBe(404);
+      expect((await send(a, await draft({}), w.staff2)).status).toBe(404);
+      expect(stub.calls).toBe(0);
+      expect(await q("SELECT 1 FROM recordings")).toHaveLength(0);
+    });
+
+    it("shows a recording only to the person who sent it", async () => {
+      const reportId = await draft({});
+      const a = voiceApp(new StubVoice("words"));
+      const sent = await send(a, reportId);
+      await outcome(a, reportId, sent.body.id);
+      expect((await check(a, reportId, sent.body.id, w.staff2)).status).toBe(404);
+      expect((await check(a, reportId, sent.body.id, w.supervisor)).status).toBe(403);
+      expect((await check(a, await draft({}), sent.body.id)).status).toBe(404);
+      expect((await check(a, reportId, "not-a-uuid")).status).toBe(404);
+    });
+
+    it("gives up on a recording that never finished, so the app stops waiting", async () => {
+      const reportId = await draft({});
+      const recordingId = await id(
+        "INSERT INTO recordings (report_id, created_by, created_at) VALUES ($1, $2, now() - interval '10 minutes') RETURNING id",
+        [reportId, w.staff],
+      );
+      const res = await check(voiceApp(new StubVoice("words")), reportId, recordingId);
+      expect(res.body.status).toBe("failed");
+      expect(res.body.error.code).toBe("timed_out");
+    });
+
+    it("is not slowed by the per minute recording limit when the app checks back", async () => {
+      const tight = createApp({ ...config, RECORDINGS_PER_MINUTE: 1 }, db, undefined, new StubVoice("words"), () => NOW);
+      const reportId = await draft({});
+      const sent = await send(tight, reportId);
+      expect(sent.status).toBe(202);
+      for (let i = 0; i < 3; i++) expect((await check(tight, reportId, sent.body.id)).status).toBe(200);
+    });
+  });
 });
 
 describe("PDF export", () => {

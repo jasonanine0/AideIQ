@@ -51,7 +51,8 @@ The deployment must support structured outputs (gpt-4o, gpt-4.1 and newer do).
 | Every value the model returns goes through the same validation as typed answers. Bad values are dropped, not fixed. | `toFields` |
 | The model is told to return null for anything not said, and never to guess. | `extractionPrompt` |
 | The suggested level is only a suggestion. The supervisor confirms it on approval. | `suggested_level` |
-| Audio is never stored. It lives in memory for one request. The transcript is encrypted like everything else. | `POST /reports/:id/recording` |
+| Audio is never stored. It lives in memory until it has been processed, then it is dropped. The transcript is encrypted like everything else. | `POST /reports/:id/recording` |
+| A recording processed in the background keeps only its outcome: which questions it filled, or an error code. Never the audio, the transcript or an answer. Only the person who sent it can check on it, and one still processing after five minutes is reported as failed so the app stops waiting. | `recordings`, `GET /reports/:id/recordings/:recordingId` |
 | If speech or extraction fails, the report is left unchanged and the error says so. There is no pretend transcript. | same |
 | Access is checked before any audio is sent to Azure. | same |
 
@@ -117,7 +118,8 @@ npm run typecheck
 | GET | `/reports/:id` | signed in | one report |
 | GET | `/reports/:id/history` | supervisor | `{ sends }`: each time staff sent the report, and for a send after a send back, the note it answers (`sent_back`), the answers staff changed since (`changed`, each `{ field, before, after }`, null for no answer) and whether the transcript changed |
 | PATCH | `/reports/:id` | owner or supervisor | merge `fields`, staff may set `transcript` |
-| POST | `/reports/:id/recording` | staff | audio body (`audio/wav`, `audio/aac`, `audio/webm` and others); fills blank answers, returns the report plus `filled_from_recording` |
+| POST | `/reports/:id/recording` | staff | audio body (`audio/wav`, `audio/aac`, `audio/webm` and others); fills blank answers, returns the report plus `filled_from_recording`. With `Prefer: respond-async` it answers 202 at once with `{ id, status }` and works in the background |
+| GET | `/reports/:id/recordings/:recordingId` | staff who sent it | `{ id, status, filled_from_recording, error, report }`; `status` is `processing`, `done` or `failed`, `error` is `{ code, message, stage }` (`no_speech`, `voice_failed`, `not_editable`, `timed_out`), and `report` is the updated report once done |
 | POST | `/reports/:id/submit` | staff | send to supervisor |
 | POST | `/reports/:id/return` | supervisor | send back `{ reason }` |
 | POST | `/reports/:id/approve` | supervisor | lock it `{ confirmed_level }` |

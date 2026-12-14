@@ -89,6 +89,31 @@ function parse<T>(schema: z.ZodType<T>, value: unknown): T {
 // Formats the phone apps and browsers record in, all accepted by Azure fast transcription.
 const AUDIO_TYPES = ["audio/wav", "audio/x-wav", "audio/aac", "audio/mp4", "audio/m4a", "audio/x-m4a", "audio/mpeg", "audio/webm", "audio/ogg", "audio/amr", "video/webm"];
 
+// What staff are told when a recording can't be used. Background recordings keep only
+// the code, and the message comes from here when the app asks.
+const RECORDING_ERRORS = {
+  no_speech: "We couldn't hear anything in that recording. Try again a little closer to the phone.",
+  voice_failed: "We couldn't process that recording. It's still on your phone, so try again.",
+  not_editable: "This report was sent before the recording was done, so nothing was added from it.",
+  timed_out: "That recording took too long to process. It's still on your phone, so try again.",
+  internal: "Something went wrong with that recording. It's still on your phone, so try again.",
+} as const;
+const isRecordingError = (code: string): code is keyof typeof RECORDING_ERRORS => code in RECORDING_ERRORS;
+
+// Speech can take 90 seconds and extraction 60 (see azure.ts). Anything still processing
+// well after that is not coming back.
+const RECORDING_STALE_SECONDS = 5 * 60;
+
+type RecordingRow = {
+  id: string;
+  report_id: string;
+  created_by: string;
+  status: "processing" | "done" | "failed";
+  filled: string[] | null;
+  error_code: string | null;
+  error_stage: string | null;
+};
+
 export type VoiceOptions = { service: VoiceService | null; maxMb: number; now?: () => Date };
 
 export function reportsRouter(db: Db, cipher: FieldCipher, voice: VoiceOptions = { service: null, maxMb: 25 }): Router {
@@ -281,9 +306,62 @@ export function reportsRouter(db: Db, cipher: FieldCipher, voice: VoiceOptions =
     res.json(present(row));
   });
 
+  // Turns a recording into answers and fills the questions still blank. Throws an
+  // HttpError and leaves the report exactly as it was if anything fails.
+  async function applyRecording(
+    user: AuthUser, by: { userId: string; ip?: string }, reportId: string, audio: Buffer, contentType: string,
+  ): Promise<{ row: ReportRow; filled: (keyof ReportFields)[] }> {
+    const service = voice.service!;
+    const now = voice.now?.() ?? new Date();
+    let transcript: string;
+    let found: ReturnType<typeof toFields>;
+    try {
+      transcript = await service.transcribe(audio, contentType);
+      if (!transcript) throw new HttpError(422, "no_speech", RECORDING_ERRORS.no_speech);
+      found = toFields(await service.extract(transcript, now), now, transcript);
+    } catch (err) {
+      if (err instanceof VoiceError) {
+        console.error(`[voice] ${err.stage} failed: ${err.message}`);
+        throw new HttpError(502, "voice_failed", RECORDING_ERRORS.voice_failed, { stage: err.stage });
+      }
+      throw err;
+    }
+    if (found.rejected.length) console.warn(`[voice] dropped invalid values for: ${found.rejected.join(", ")}`);
+    if (found.unsupported.length) console.warn(`[voice] dropped answers without a matching quote: ${found.unsupported.join(", ")}`);
+
+    return inTx(async (tx) => {
+      const current = await lockVisible(tx, user, reportId);
+      if (!canEdit(user, current)) throw new HttpError(409, "not_editable", `Report is ${current.status}`);
+      const { merged, filled } = fillBlanks(cipher.decryptJson<ReportFields>(current.fields_enc), found.fields);
+      const previous = current.transcript_enc ? cipher.decrypt(current.transcript_enc) : "";
+      const evidence: Evidence = current.evidence_enc ? cipher.decryptJson<Evidence>(current.evidence_enc) : {};
+      for (const key of filled) if (found.evidence[key]) evidence[key] = found.evidence[key];
+      const { rows } = await tx.query<ReportRow>(
+        `UPDATE reports SET fields_enc = $2, transcript_enc = $3, evidence_enc = $5,
+            suggested_level = COALESCE($4, suggested_level), updated_at = now()
+          WHERE id = $1 RETURNING *`,
+        [
+          current.id,
+          cipher.encryptJson(merged),
+          cipher.encrypt(previous ? `${previous}\n\n${transcript}` : transcript),
+          found.suggestedLevel,
+          cipher.encryptJson(evidence),
+        ],
+      );
+      await audit(tx, { ...by, action: "report.record", reportId: current.id });
+      return { row: rows[0]!, filled };
+    });
+  }
+
   // Staff record what happened; the answers it finds fill only the questions still blank.
-  // The audio is held in memory for this request and then dropped. If anything fails, the
-  // report is left exactly as it was and the app keeps the recording so staff can retry.
+  // The audio is held in memory until it has been processed and then dropped. If anything
+  // fails, the report is left exactly as it was and the app keeps the recording so staff
+  // can retry.
+  //
+  // Speech and extraction can take a minute on a long recording, longer than a weak phone
+  // connection stays open. A client that sends `Prefer: respond-async` gets 202 at once
+  // with a recording id, and asks GET /:id/recordings/:recordingId for the result. Without
+  // the header the request waits and answers with the report, as before.
   router.post(
     "/:id/recording",
     requireRole("staff"),
@@ -297,55 +375,96 @@ export function reportsRouter(db: Db, cipher: FieldCipher, voice: VoiceOptions =
       if (!Buffer.isBuffer(audio) || audio.length === 0) {
         throw new HttpError(415, "bad_audio", "Send the recording as audio, for example audio/wav or audio/webm");
       }
+      const reportId = req.params.id as string;
+      const contentType = req.get("content-type") ?? "application/octet-stream";
 
       // Check access before spending time on speech, without holding a lock while we wait.
       await inTx(async (tx) => {
-        const current = await lockVisible(tx, user, req.params.id as string);
+        const current = await lockVisible(tx, user, reportId);
         if (!canEdit(user, current)) throw new HttpError(409, "not_editable", `Report is ${current.status}`);
       });
 
-      const now = voice.now?.() ?? new Date();
-      let transcript: string;
-      let found: ReturnType<typeof toFields>;
-      try {
-        transcript = await voice.service.transcribe(audio, req.get("content-type") ?? "application/octet-stream");
-        if (!transcript) throw new HttpError(422, "no_speech", "We couldn't hear anything in that recording. Try again a little closer to the phone.");
-        found = toFields(await voice.service.extract(transcript, now), now, transcript);
-      } catch (err) {
-        if (err instanceof VoiceError) {
-          console.error(`[voice] ${err.stage} failed: ${err.message}`);
-          throw new HttpError(502, "voice_failed", "We couldn't process that recording. It's still on your phone, so try again.", { stage: err.stage });
-        }
-        throw err;
+      if (!/\brespond-async\b/i.test(req.get("prefer") ?? "")) {
+        const { row, filled } = await applyRecording(user, who(req), reportId, audio, contentType);
+        res.json({ ...present(row), filled_from_recording: filled });
+        return;
       }
-      if (found.rejected.length) console.warn(`[voice] dropped invalid values for: ${found.rejected.join(", ")}`);
-      if (found.unsupported.length) console.warn(`[voice] dropped answers without a matching quote: ${found.unsupported.join(", ")}`);
 
-      const { row, filled } = await inTx(async (tx) => {
-        const current = await lockVisible(tx, user, req.params.id as string);
-        if (!canEdit(user, current)) throw new HttpError(409, "not_editable", `Report is ${current.status}`);
-        const { merged, filled } = fillBlanks(cipher.decryptJson<ReportFields>(current.fields_enc), found.fields);
-        const previous = current.transcript_enc ? cipher.decrypt(current.transcript_enc) : "";
-        const evidence: Evidence = current.evidence_enc ? cipher.decryptJson<Evidence>(current.evidence_enc) : {};
-        for (const key of filled) if (found.evidence[key]) evidence[key] = found.evidence[key];
-        const { rows } = await tx.query<ReportRow>(
-          `UPDATE reports SET fields_enc = $2, transcript_enc = $3, evidence_enc = $5,
-              suggested_level = COALESCE($4, suggested_level), updated_at = now()
-            WHERE id = $1 RETURNING *`,
-          [
-            current.id,
-            cipher.encryptJson(merged),
-            cipher.encrypt(previous ? `${previous}\n\n${transcript}` : transcript),
-            found.suggestedLevel,
-            cipher.encryptJson(evidence),
-          ],
-        );
-        await audit(tx, { ...who(req), action: "report.record", reportId: current.id });
-        return { row: rows[0]!, filled };
-      });
-      res.json({ ...present(row), filled_from_recording: filled });
+      const { rows } = await db.query<{ id: string }>(
+        "INSERT INTO recordings (report_id, created_by) VALUES ($1, $2) RETURNING id",
+        [reportId, user.id],
+      );
+      const recordingId = rows[0]!.id;
+      res.status(202).set("Preference-Applied", "respond-async")
+        .location(`${req.baseUrl}/${reportId}/recordings/${recordingId}`)
+        .json({ id: recordingId, status: "processing" });
+
+      // Nothing waits on this, so every failure is caught and kept as a code for the app.
+      // Only the code and stage are kept, never anything from the recording.
+      void applyRecording(user, who(req), reportId, audio, contentType)
+        .then(({ filled }) => db.query(
+          "UPDATE recordings SET status = 'done', filled = $2, finished_at = now() WHERE id = $1 AND status = 'processing'",
+          [recordingId, filled],
+        ))
+        .catch((err: unknown) => {
+          // Reports are never deleted, so a report staff can no longer see was sent meanwhile.
+          const code = !(err instanceof HttpError) ? "internal"
+            : err.code === "not_found" ? "not_editable"
+            : isRecordingError(err.code) ? err.code : "internal";
+          if (code === "internal") console.error(`[voice] background recording failed: ${(err as Error)?.name ?? "Error"}`);
+          const stage = err instanceof HttpError ? (err.details as { stage?: string } | undefined)?.stage ?? null : null;
+          return db.query(
+            "UPDATE recordings SET status = 'failed', error_code = $2, error_stage = $3, finished_at = now() WHERE id = $1 AND status = 'processing'",
+            [recordingId, code, stage],
+          );
+        })
+        .catch((err: unknown) => console.error(`[voice] could not save a recording's outcome: ${(err as Error)?.name ?? "Error"}`));
     },
   );
+
+  // Where the app checks on a recording sent with `Prefer: respond-async`. Only the person
+  // who sent it can see it. Once it is done the answer carries the updated report, so the
+  // app doesn't need a second request.
+  router.get("/:id/recordings/:recordingId", requireRole("staff"), async (req, res) => {
+    const user = req.user!;
+    const reportId = req.params.id as string;
+    const recordingId = req.params.recordingId as string;
+    if (!z.uuid().safeParse(reportId).success || !z.uuid().safeParse(recordingId).success) throw notFound();
+
+    // A recording still processing after the longest speech and extraction calls could
+    // take was lost, most likely to a restart. Say so instead of leaving the app waiting.
+    await db.query(
+      `UPDATE recordings SET status = 'failed', error_code = 'timed_out', finished_at = now()
+        WHERE id = $1 AND status = 'processing' AND created_at < now() - make_interval(secs => $2)`,
+      [recordingId, RECORDING_STALE_SECONDS],
+    );
+    const rec = (await db.query<RecordingRow>("SELECT * FROM recordings WHERE id = $1", [recordingId])).rows[0];
+    if (!rec || rec.report_id !== reportId || rec.created_by !== user.id) throw notFound();
+
+    let report: ReturnType<typeof present> | null = null;
+    if (rec.status === "done") {
+      // The report may have been sent since, and then staff no longer see it.
+      report = await inTx(async (tx) => {
+        try {
+          const r = await lockVisible(tx, user, reportId);
+          await audit(tx, { ...who(req), action: "report.view", reportId: r.id });
+          return present(r);
+        } catch (err) {
+          if (err instanceof HttpError && err.status === 404) return null;
+          throw err;
+        }
+      });
+    }
+    res.json({
+      id: rec.id,
+      status: rec.status,
+      filled_from_recording: rec.filled,
+      error: rec.error_code
+        ? { code: rec.error_code, message: RECORDING_ERRORS[isRecordingError(rec.error_code) ? rec.error_code : "internal"], stage: rec.error_stage }
+        : null,
+      report,
+    });
+  });
 
   router.post("/:id/submit", requireRole("staff"), async (req, res) => {
     const row = await inTx(async (tx) => {
