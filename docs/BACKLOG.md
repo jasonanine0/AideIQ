@@ -6,7 +6,7 @@ Rules for every item: it must change real behaviour or real docs, come with test
 
 ## Up next
 
-- [ ] Background processing for recordings: accept the upload, return at once, process in the background, and let the app check for the result.
+- [ ] Background processing for recordings, part 2: the app sends `Prefer: respond-async`, shows that the recording is being processed, checks `GET /reports/:id/recordings/:recordingId` until it is done or failed, keeps the recording on the phone until then, with the voice browser test updated.
 - [ ] Staff who work in more than one house: a user to residence link table, with the location check using the house they pick at sign in.
 - [ ] Plain columns for non identifying fields (incident type, level, dates, house) so counts and dashboards don't need to decrypt every report.
 - [ ] Pilot numbers screen for supervisors: average minutes from report start to send, and how often reports are sent back, for the last 30 days.
@@ -23,6 +23,7 @@ Rules for every item: it must change real behaviour or real docs, come with test
 
 ## Done
 
+- [x] Background processing for recordings, part 1: with `Prefer: respond-async`, `POST /reports/:id/recording` answers 202 at once and processes in the background, and `GET /reports/:id/recordings/:recordingId` gives the result (API). (2026-12-14, d5e11df)
 - [x] Offline drafts on the phone: keep typed answers on the device when saving fails, and send them when the connection comes back. (2026-12-13, bac7a52)
 - [x] Report history, part 2: on the review screen, show what staff changed since the send back (each answer before and after, and the note they were answering), from `GET /reports/:id/history`, with a browser test. (2026-12-12, 23b170d)
 - [x] Report history, part 1: keep an encrypted copy of the report at each send and send back, and `GET /reports/:id/history` for what staff changed after a send back (API). (2026-12-11, b692879)
