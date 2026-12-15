@@ -46,6 +46,7 @@ const EXTRACTION = {
 };
 
 const port = Number(process.argv[2] ?? 4100);
+const SPEECH_DELAY_MS = Number(process.argv[3] ?? 4000);
 createServer((req, res) => {
   const chunks = [];
   req.on("data", (c) => chunks.push(c));
@@ -54,7 +55,10 @@ createServer((req, res) => {
     if (req.url?.startsWith("/speechtotext/transcriptions:transcribe")) {
       const type = /Content-Type: (audio\/[\w-]+)/i.exec(body.toString("latin1"))?.[1];
       console.log(`speech: ${body.length} bytes, audio part ${type ?? "missing"}`);
-      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ combinedPhrases: [{ text: TRANSCRIPT }], phrases: [] }));
+      // Real transcription takes a while, long enough for the app to show it is waiting.
+      setTimeout(() => {
+        res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ combinedPhrases: [{ text: TRANSCRIPT }], phrases: [] }));
+      }, SPEECH_DELAY_MS);
       return;
     }
     if (req.url === "/openai/v1/chat/completions") {

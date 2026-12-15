@@ -9,7 +9,7 @@ import { deviceStoreLasts } from "../auth/storage";
 import type { Routes } from "../navigation";
 import { INCIDENT_TYPES, QUESTIONS, guardianWarning, localDate, splitIso, stillNeeded, toIso } from "../report/questions";
 import { RecordPanel } from "../report/RecordPanel";
-import type { RecordingResult } from "../report/recording";
+import { withUnsaved, type RecordingResult } from "../report/processing";
 import { WhenInput } from "../report/WhenInput";
 import { Send, Clock, FileText, HandHelping, HeartPulse, Phone } from "lucide-react-native";
 import { diff } from "../report/diff";
@@ -135,12 +135,15 @@ export function ReportScreen({ navigation, route }: NativeStackScreenProps<Route
   useEffect(() => () => clearTimeout(timer.current), []);
 
   const applyRecording = (r: RecordingResult) => {
-    clearTimeout(timer.current);
+    const { fields: shown, unsaved, filled } = withUnsaved(r, serverFields.current, latest.current);
     serverFields.current = r.fields;
+    latest.current = shown;
     setReport(r);
-    setFields(r.fields);
-    setRecorded((prev) => new Set([...prev, ...r.filled_from_recording]));
-    if (r.fields.guardian_notified_at) setGuardianTold(true);
+    setFields(shown);
+    setRecorded((prev) => new Set([...prev, ...filled]));
+    if (shown.guardian_notified_at) setGuardianTold(true);
+    clearTimeout(timer.current);
+    if (unsaved) timer.current = setTimeout(() => void flush(), AUTOSAVE_MS);
   };
 
   const send = async () => {
@@ -217,6 +220,7 @@ export function ReportScreen({ navigation, route }: NativeStackScreenProps<Route
             <RecordPanel
               beforeSend={flush}
               send={(uri) => api.record(route.params.id, uri)}
+              check={(recordingId) => api.recording(route.params.id, recordingId)}
               onResult={applyRecording}
               onAuthError={handleAuthError}
               hasTranscript={!!report.transcript}

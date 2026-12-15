@@ -1,7 +1,7 @@
 import { LOCATION_CODES, LocationDenied, locationHeaders } from "../auth/location";
 import { downloadReportPdf } from "../report/pdf";
 import { uploadRecording } from "../report/recording";
-import type { Client, DemoUser, House, Level, Me, NewStaffAccount, Report, ReportFields, ReportSend, Shift, ShiftRemoval, StaffMember, SubmitReceipt, WaitingSummary } from "./types";
+import type { Client, DemoUser, House, Level, Me, NewStaffAccount, RecordingStatus, Report, ReportFields, ReportSend, Shift, ShiftRemoval, StaffMember, SubmitReceipt, WaitingSummary } from "./types";
 
 export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:4000";
 
@@ -90,6 +90,7 @@ export function api(token: string) {
       request<Report>(`/reports/${id}`, { method: "PATCH", token, body: { fields } }),
     submit: (id: string) => request<SubmitReceipt>(`/reports/${id}/submit`, { method: "POST", token }),
     record: (id: string, uri: string) => uploadRecording(token, id, uri),
+    recording: (id: string, recordingId: string) => request<RecordingStatus>(`/reports/${id}/recordings/${recordingId}`, { token }),
     changePassword: (current: string, next: string) =>
       request<{ ok: true }>("/me/password", { method: "POST", token, body: { current_password: current, new_password: next } }),
     // Supervisor only.

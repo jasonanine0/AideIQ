@@ -3,7 +3,8 @@ import { FileSystemUploadType, uploadAsync } from "expo-file-system/legacy";
 import { Platform } from "react-native";
 import { API_URL, ApiError } from "../api/client";
 import { locationHeaders } from "../auth/location";
-import type { Report } from "../api/types";
+import type { RecordingAccepted } from "../api/types";
+import type { RecordingResult } from "./processing";
 
 // Speech recognition works best on 16 kHz mono. Each platform uses a format Azure
 // fast transcription accepts: WAV on iPhone, AAC on Android, WebM in a browser.
@@ -38,15 +39,23 @@ export function recordingMimeType(): string {
   return "audio/webm";
 }
 
-export type RecordingResult = Report & { filled_from_recording: (keyof Report["fields"])[] };
-
 const UPLOAD_TIMEOUT_MS = 3 * 60_000;
 
-// Sends the recording straight from disk. The file stays on the phone until this succeeds,
-// so a failed upload can be retried without recording again.
-export async function uploadRecording(token: string, reportId: string, uri: string): Promise<RecordingResult> {
+// Sends the recording straight from disk. The file stays on the phone until the answers are
+// in, so a failed upload or a failed recording can be retried without recording again.
+//
+// The server is asked to answer as soon as it has the audio and process it in the background
+// (`Prefer: respond-async`), so a weak connection only has to last for the upload. The app
+// then checks on it with waitForRecording.
+export async function uploadRecording(token: string, reportId: string, uri: string): Promise<RecordingResult | RecordingAccepted> {
   const url = `${API_URL}/reports/${reportId}/recording`;
-  const headers = { Authorization: `Bearer ${token}`, "Content-Type": recordingMimeType(), Accept: "application/json", ...(await locationHeaders().catch(() => ({}))) };
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    "Content-Type": recordingMimeType(),
+    Accept: "application/json",
+    Prefer: "respond-async",
+    ...(await locationHeaders().catch(() => ({}))),
+  };
 
   let status: number;
   let text: string;
@@ -75,5 +84,5 @@ export async function uploadRecording(token: string, reportId: string, uri: stri
     const e = (data as { error?: { code?: string; message?: string; details?: unknown } } | null)?.error ?? {};
     throw new ApiError(status, e.code ?? "unknown", e.message ?? "Something went wrong with the recording.", e.details);
   }
-  return data as RecordingResult;
+  return data as RecordingResult | RecordingAccepted;
 }

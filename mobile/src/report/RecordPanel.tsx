@@ -6,30 +6,41 @@ import { color, radius, space, touch, type } from "../theme";
 import { Mic, RotateCcw, Square } from "lucide-react-native";
 import { Button, Notice } from "../ui";
 import { MAX_RECORDING_MS, formatDuration } from "./duration";
-import { RECORDING_OPTIONS, type RecordingResult } from "./recording";
+import type { RecordingAccepted, RecordingStatus } from "../api/types";
+import { CANCELLED, LOST_CONTACT, isAccepted, waitForRecording, type RecordingResult } from "./processing";
+import { RECORDING_OPTIONS } from "./recording";
 
 type Stage =
   | { kind: "ready" }
   | { kind: "no_mic" }
   | { kind: "recording" }
   | { kind: "sending"; uri: string }
-  | { kind: "failed"; uri: string | null; message: string; canRetry: boolean }
+  // On the server. The recording stays on the phone until this ends, in case it fails.
+  | { kind: "processing"; uri: string }
+  // `checkOn` is set when the server has the recording but the phone lost touch while it
+  // was processed. Try again then asks about that one instead of sending it a second time.
+  | { kind: "failed"; uri: string | null; message: string; canRetry: boolean; checkOn?: string }
   | { kind: "done"; filled: number };
 
 type Props = {
   // Saves any typed answers first, so the recording fills only what is still blank.
   beforeSend: () => Promise<boolean>;
-  send: (uri: string) => Promise<RecordingResult>;
+  send: (uri: string) => Promise<RecordingResult | RecordingAccepted>;
+  check: (recordingId: string) => Promise<RecordingStatus>;
   onResult: (r: RecordingResult) => void;
   onAuthError: (e: unknown) => boolean;
   hasTranscript: boolean;
 };
 
-export function RecordPanel({ beforeSend, send, onResult, onAuthError, hasTranscript }: Props) {
+export function RecordPanel({ beforeSend, send, check, onResult, onAuthError, hasTranscript }: Props) {
   const recorder = useAudioRecorder(RECORDING_OPTIONS);
   const state = useAudioRecorderState(recorder, 250);
   const [stage, setStage] = useState<Stage>({ kind: "ready" });
   const stopping = useRef(false);
+  // Stops checking on a recording once staff leave the report. The server still fills the
+  // answers, and they show the next time the report opens.
+  const waiting = useRef<AbortController>(undefined);
+  useEffect(() => () => waiting.current?.abort(), []);
 
   const start = async () => {
     const permission = await requestRecordingPermissionsAsync();
@@ -44,23 +55,46 @@ export function RecordPanel({ beforeSend, send, onResult, onAuthError, hasTransc
     setStage({ kind: "recording" });
   };
 
-  const upload = async (uri: string) => {
-    setStage({ kind: "sending", uri });
+  const upload = async (uri: string, checkOn?: string) => {
+    waiting.current?.abort();
+    const controller = new AbortController();
+    waiting.current = controller;
+    let recordingId = checkOn;
+    setStage(checkOn ? { kind: "processing", uri } : { kind: "sending", uri });
     try {
-      if (!(await beforeSend())) {
-        setStage({ kind: "failed", uri, message: "Your typed answers couldn't be saved, so the recording wasn't sent.", canRetry: true });
-        return;
+      if (!recordingId) {
+        if (!(await beforeSend())) {
+          setStage({ kind: "failed", uri, message: "Your typed answers couldn't be saved, so the recording wasn't sent.", canRetry: true });
+          return;
+        }
+        const sent = await send(uri);
+        if (!isAccepted(sent)) return finish(sent, controller);
+        recordingId = sent.id;
+        if (controller.signal.aborted) return;
+        setStage({ kind: "processing", uri });
       }
-      const result = await send(uri);
-      onResult(result);
-      setStage({ kind: "done", filled: result.filled_from_recording.length });
+      const id = recordingId;
+      finish(await waitForRecording(() => check(id), { signal: controller.signal }), controller);
     } catch (e) {
+      if (controller.signal.aborted || (e instanceof ApiError && e.code === CANCELLED)) return;
       if (onAuthError(e)) return;
       const err = e instanceof ApiError ? e : undefined;
       // A silent or too long recording won't get better by sending it again.
       const canRetry = !err || !["no_speech", "too_large", "voice_unavailable", "not_editable"].includes(err.code);
-      setStage({ kind: "failed", uri: canRetry ? uri : null, message: err?.message ?? "Something went wrong with the recording.", canRetry });
+      setStage({
+        kind: "failed",
+        uri: canRetry ? uri : null,
+        message: err?.message ?? "Something went wrong with the recording.",
+        canRetry,
+        checkOn: err?.code === LOST_CONTACT ? recordingId : undefined,
+      });
     }
+  };
+
+  const finish = (result: RecordingResult, controller: AbortController) => {
+    if (controller.signal.aborted) return;
+    onResult(result);
+    setStage({ kind: "done", filled: result.filled_from_recording.length });
   };
 
   const stop = async () => {
@@ -100,11 +134,18 @@ export function RecordPanel({ beforeSend, send, onResult, onAuthError, hasTransc
     );
   }
 
-  if (stage.kind === "sending") {
+  if (stage.kind === "sending" || stage.kind === "processing") {
     return (
-      <View style={[s.card, s.recRow]}>
-        <ActivityIndicator color={color.brand} />
-        <Text style={type.body}>Filling in your answers. This takes about half a minute.</Text>
+      <View style={s.card}>
+        <View style={s.recRow} accessibilityLiveRegion="polite">
+          <ActivityIndicator color={color.brand} />
+          <Text style={[type.body, { flex: 1 }]}>
+            {stage.kind === "sending" ? "Sending your recording." : "Filling in your answers. This takes about half a minute."}
+          </Text>
+        </View>
+        {stage.kind === "processing" ? (
+          <Text style={type.hint}>The recording stays on this phone until your answers are in, so nothing is lost if it fails.</Text>
+        ) : null}
       </View>
     );
   }
@@ -146,7 +187,7 @@ export function RecordPanel({ beforeSend, send, onResult, onAuthError, hasTransc
 
       <View style={{ gap: space.sm }}>
         {stage.kind === "failed" && stage.canRetry && stage.uri ? (
-          <Button label="Try again" icon={RotateCcw} onPress={() => void upload(stage.uri!)} />
+          <Button label="Try again" icon={RotateCcw} onPress={() => void upload(stage.uri!, stage.checkOn)} />
         ) : null}
         <Button
           label={stage.kind === "failed" && stage.canRetry ? "Record again" : hasTranscript || stage.kind === "done" ? "Record more" : "Record"}

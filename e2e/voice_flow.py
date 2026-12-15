@@ -15,6 +15,15 @@ with sync_playwright() as p:
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
     page.on("pageerror", lambda e: errors.append(str(e)))
 
+    # What the app sent and got back for the recording, to check it uses background processing.
+    uploads, checks = [], []
+    def seen(response):
+        if response.request.method == "POST" and response.url.endswith("/recording"):
+            uploads.append((response.status, response.request.headers.get("prefer")))
+        elif response.request.method == "GET" and "/recordings/" in response.url:
+            checks.append(response.json()["status"])
+    page.on("response", seen)
+
     def shot(name, full=False):
         page.wait_for_timeout(400)
         page.screenshot(path=f"{OUT}/{name}.png", full_page=full)
@@ -35,8 +44,15 @@ with sync_playwright() as p:
     shot("v2_recording")
     page.get_by_role("button", name="Done").click()
 
+    # The upload answers at once and the app waits for the server to finish, saying so.
+    expect(page.get_by_text("Filling in your answers")).to_be_visible(timeout=15000)
+    expect(page.get_by_text("The recording stays on this phone")).to_be_visible()
+    shot("v3_processing")
+
     expect(page.get_by_text("Filled in")).to_be_visible(timeout=30000)
     shot("v3_filled")
+    assert uploads == [(202, "respond-async")], f"recording was not sent for background processing: {uploads}"
+    assert checks and checks[-1] == "done" and "processing" in checks, f"app did not check on the recording: {checks}"
     assert page.get_by_placeholder("For example, kitchen").input_value() == "Kitchen", "recording overwrote a typed answer"
     expect(page.get_by_text("From recording").first).to_be_visible()
     expect(page.get_by_text('You said: \u201cI called her guardian\u201d')).to_be_visible()

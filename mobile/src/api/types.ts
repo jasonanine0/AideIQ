@@ -53,6 +53,19 @@ export type Report = {
   updated_at: string;
 };
 
+// POST /reports/:id/recording with `Prefer: respond-async` answers with this at once.
+export type RecordingAccepted = { id: string; status: "processing" };
+
+// From GET /reports/:id/recordings/:recordingId. `report` is set once done, unless the
+// report was sent in the meantime and staff can no longer see it.
+export type RecordingStatus = {
+  id: string;
+  status: "processing" | "done" | "failed";
+  filled_from_recording: FieldKey[] | null;
+  error: { code: string; message: string; stage: string | null } | null;
+  report: Report | null;
+};
+
 // From GET /reports/:id/history. Each time staff sent the report. For a send that answered a
 // send back, the note and which answers staff changed since it, before and after.
 export type FieldChange = { field: FieldKey; before: unknown; after: unknown };
