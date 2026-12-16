@@ -37,15 +37,21 @@ type ReportRow = {
 };
 
 // Staff see only their own reports while they can still work on them. Once submitted,
-// a report leaves their view, so there is nothing to browse from home.
+// a report leaves their view, so there is nothing to browse from home. Staff who work at
+// more than one house see a report only while signed in to the house it is about, so it
+// is finished where the location check says they are.
 // Supervisors see everything past draft in their own residence.
 function canView(user: AuthUser, r: ReportRow): boolean {
-  if (user.role === "staff") return r.created_by === user.id && (r.status === "draft" || r.status === "returned");
+  if (user.role === "staff") {
+    return r.created_by === user.id && r.residence_id === user.residenceId && (r.status === "draft" || r.status === "returned");
+  }
   return r.residence_id === user.residenceId && r.status !== "draft";
 }
 
 function canEdit(user: AuthUser, r: ReportRow): boolean {
-  if (user.role === "staff") return r.created_by === user.id && (r.status === "draft" || r.status === "returned");
+  if (user.role === "staff") {
+    return r.created_by === user.id && r.residence_id === user.residenceId && (r.status === "draft" || r.status === "returned");
+  }
   return r.residence_id === user.residenceId && r.status === "submitted";
 }
 
@@ -206,9 +212,9 @@ export function reportsRouter(db: Db, cipher: FieldCipher, voice: VoiceOptions =
     const { rows } =
       user.role === "staff"
         ? await db.query<ReportRow>(
-            `SELECT * FROM reports WHERE created_by = $1 AND status IN ('draft', 'returned')
+            `SELECT * FROM reports WHERE created_by = $1 AND residence_id = $3 AND status IN ('draft', 'returned')
                AND ($2::report_status IS NULL OR status = $2) ORDER BY updated_at DESC`,
-            [user.id, status ?? null],
+            [user.id, status ?? null, user.residenceId],
           )
         : await db.query<ReportRow>(
             `SELECT * FROM reports WHERE residence_id = $1 AND status <> 'draft'

@@ -2,7 +2,8 @@ import { createRemoteJWKSet, jwtVerify, SignJWT } from "jose";
 import type { Config } from "../config.js";
 
 // What a verified token tells us about the caller.
-export type Identity = { kind: "entra"; oid: string } | { kind: "local"; userId: string };
+// A local token can also name the house picked at sign in; without one, the person's home house is used.
+export type Identity = { kind: "entra"; oid: string } | { kind: "local"; userId: string; residenceId?: string };
 
 export interface TokenVerifier {
   verify(token: string): Promise<Identity>;
@@ -31,13 +32,15 @@ export function localVerifier(secret: string): TokenVerifier {
     async verify(token) {
       const { payload } = await jwtVerify(token, key, { issuer: LOCAL_ISSUER, algorithms: ["HS256"] });
       if (typeof payload.sub !== "string") throw new Error("token has no sub claim");
-      return { kind: "local", userId: payload.sub };
+      if (payload.hid !== undefined && typeof payload.hid !== "string") throw new Error("token has a bad hid claim");
+      return { kind: "local", userId: payload.sub, residenceId: payload.hid };
     },
   };
 }
 
-export async function issueLocalToken(secret: string, userId: string): Promise<string> {
-  return new SignJWT({})
+// `residenceId` is the house picked at sign in, as the `hid` claim.
+export async function issueLocalToken(secret: string, userId: string, residenceId?: string): Promise<string> {
+  return new SignJWT(residenceId ? { hid: residenceId } : {})
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(userId)
     .setIssuer(LOCAL_ISSUER)

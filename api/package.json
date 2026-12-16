@@ -8,7 +8,8 @@
     "seed": "tsx src/db/seed.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "user:add": "tsx src/db/add-user.ts"
+    "user:add": "tsx src/db/add-user.ts",
+    "user:house": "tsx src/db/link-house.ts"
   },
   "dependencies": {
     "cors": "^2.8.6",

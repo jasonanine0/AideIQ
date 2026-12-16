@@ -13,6 +13,7 @@ import { HttpError, errorHandler } from "./errors.js";
 import { audit } from "./audit.js";
 import { reportsRouter } from "./reports/routes.js";
 import { shiftsRouter } from "./shifts/routes.js";
+import { housesFor } from "./staff/houses.js";
 import { staffRouter } from "./staff/routes.js";
 import { voiceFromConfig, type VoiceService } from "./voice/azure.js";
 
@@ -48,11 +49,15 @@ export function createApp(
   if (config.AUTH_MODE === "dev") {
     // Local and demo use only. config.ts refuses dev auth in production.
     app.post("/dev/token", async (req, res) => {
-      const body = z.object({ user_id: z.uuid() }).safeParse(req.body);
+      const body = z.object({ user_id: z.uuid(), residence_id: z.uuid().optional() }).safeParse(req.body);
       if (!body.success) throw new HttpError(400, "invalid_request", "user_id is required");
-      const found = await db.query("SELECT 1 FROM users WHERE id = $1 AND active", [body.data.user_id]);
-      if (found.rowCount === 0) throw new HttpError(404, "not_found", "No such user");
-      res.json({ token: await issueDevToken(config.DEV_JWT_SECRET!, body.data.user_id) });
+      const found = await db.query(
+        `SELECT 1 FROM users u JOIN user_residences ur ON ur.user_id = u.id
+          WHERE u.id = $1 AND u.active AND ur.residence_id = COALESCE($2::uuid, u.residence_id)`,
+        [body.data.user_id, body.data.residence_id ?? null],
+      );
+      if (found.rowCount === 0) throw new HttpError(404, "not_found", "No such user at that house");
+      res.json({ token: await issueDevToken(config.DEV_JWT_SECRET!, body.data.user_id, body.data.residence_id) });
     });
 
     // Lets the demo sign in screen list the seeded users. Never mounted outside dev mode.
@@ -72,14 +77,17 @@ export function createApp(
     app.use("/me/password", auth, passwordRouter(db));
   }
 
-  app.get("/me", auth, (req, res) => {
+  app.get("/me", auth, async (req, res) => {
     const u = req.user!;
+    const houses = await housesFor(db, u.id);
     res.json({
       id: u.id,
       role: u.role,
       display_name: u.displayName,
       residence_id: u.residenceId,
       house_name: u.houseName,
+      // Every house this person may sign in to, home house first.
+      residences: houses.map(({ id, name }) => ({ id, name })),
       location_required: u.locationRequired,
       voice_enabled: voice !== null,
       shift_grace_minutes: config.SHIFT_GRACE_MINUTES,

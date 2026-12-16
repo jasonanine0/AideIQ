@@ -4,6 +4,7 @@ import { z } from "zod";
 import { audit } from "../audit.js";
 import type { Db } from "../db/pool.js";
 import { HttpError } from "../errors.js";
+import { housesFor } from "../staff/houses.js";
 import { MIN_PASSWORD_LENGTH, dummyHash, hashPassword, verifyPassword } from "./passwords.js";
 import { issueLocalToken } from "./tokens.js";
 
@@ -11,7 +12,10 @@ import { issueLocalToken } from "./tokens.js";
 const MAX_FAILED = 5;
 const LOCK_MINUTES = 15;
 
-const Login = z.object({ email: z.string().trim().min(3).max(254), password: z.string().min(1).max(200) }).strict();
+// `residence_id` is the house the person is working at today. Left out, it is their home house.
+const Login = z
+  .object({ email: z.string().trim().min(3).max(254), password: z.string().min(1).max(200), residence_id: z.uuid().optional() })
+  .strict();
 const ChangePassword = z
   .object({ current_password: z.string().min(1).max(200), new_password: z.string().min(MIN_PASSWORD_LENGTH).max(200) })
   .strict();
@@ -64,9 +68,19 @@ export function authRouter(db: Db, secret: string, attemptsPerWindow: number): R
       throw wrong();
     }
 
+    // Checked only after the password, so this can't be used to learn who works where.
+    const houses = await housesFor(db, account.id);
+    const house = body.data.residence_id ? houses.find((h) => h.id === body.data.residence_id) : houses.find((h) => h.home);
+    if (!house) throw new HttpError(403, "not_your_house", "You aren't set up to work at that house. Ask your supervisor.");
+
     await db.query("UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = $1", [account.id]);
     await audit(db, { userId: account.id, action: "auth.login", ip: req.ip });
-    res.json({ token: await issueLocalToken(secret, account.id) });
+    // The list lets the app ask which house, for people who work at more than one.
+    res.json({
+      token: await issueLocalToken(secret, account.id, house.id),
+      residence_id: house.id,
+      residences: houses.map(({ id, name }) => ({ id, name })),
+    });
   });
 
   return router;

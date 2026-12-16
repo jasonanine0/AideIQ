@@ -9,6 +9,8 @@ export type Role = "staff" | "supervisor";
 export type AuthUser = {
   id: string;
   agencyId: string;
+  // The house this sign in is for: the one picked at sign in, or the person's home house.
+  // Everything house shaped (clients, reports, the location check) goes by this one.
   residenceId: string;
   role: Role;
   displayName: string;
@@ -39,9 +41,15 @@ type UserRow = {
   geofence_radius_m: number;
 };
 
-const USER = `SELECT u.id, u.agency_id, u.residence_id, u.role, u.display_name,
+// Joined through user_residences, so a token for a house the person has since been taken
+// off finds nobody and stops working at once.
+const USER = `SELECT u.id, u.agency_id, h.id AS residence_id, u.role, u.display_name,
                      h.name AS house_name, h.latitude, h.longitude, h.geofence_radius_m
-                FROM users u JOIN residences h ON h.id = u.residence_id`;
+                FROM users u
+                JOIN user_residences ur ON ur.user_id = u.id
+                JOIN residences h ON h.id = ur.residence_id`;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function authenticate(db: Db, verifier: TokenVerifier, shiftGraceMinutes: number): RequestHandler {
   return async (req, _res, next) => {
@@ -55,10 +63,17 @@ export function authenticate(db: Db, verifier: TokenVerifier, shiftGraceMinutes:
       return next(unauthorized());
     }
 
+    // Microsoft tokens don't carry a house yet, so those sign ins use the home house.
+    const picked = identity.kind === "local" ? identity.residenceId : undefined;
+    if (picked !== undefined && !UUID.test(picked)) return next(unauthorized());
+
     const { rows } =
       identity.kind === "entra"
-        ? await db.query<UserRow>(`${USER} WHERE u.entra_oid = $1 AND u.active`, [identity.oid])
-        : await db.query<UserRow>(`${USER} WHERE u.id = $1 AND u.active`, [identity.userId]);
+        ? await db.query<UserRow>(`${USER} WHERE u.entra_oid = $1 AND u.active AND h.id = u.residence_id`, [identity.oid])
+        : await db.query<UserRow>(`${USER} WHERE u.id = $1 AND u.active AND h.id = COALESCE($2::uuid, u.residence_id)`, [
+            identity.userId,
+            picked ?? null,
+          ]);
 
     const row = rows[0];
     if (!row) return next(unauthorized());

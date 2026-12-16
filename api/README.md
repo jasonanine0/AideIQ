@@ -77,7 +77,8 @@ npm run typecheck
 | Supervisors add, change and remove shifts for active staff in their own house only. Overlapping shifts, shifts over 24 hours or more than 90 days ahead are refused. | `src/shifts/routes.ts` |
 | A shift that has ended never changes. Once a shift starts only its end can move, and removing it ends it now instead of erasing it. | same |
 | Staff can only use the app within a set distance of their house, once a supervisor sets its location. The phone's location is checked on each request and never stored. | `src/auth/geofence.ts` |
-| Staff see their own drafts and returned reports, nothing else | `canView` in `src/reports/routes.ts` |
+| Staff who work at more than one house pick one at sign in, from the houses they are set up for (`user_residences`). The location check, clients and new reports all go by that house. Leaving it out means their home house. A house is offered only after the right password, so sign in can't be used to learn who works where, and taking someone off a house stops that sign in on its next request. Only houses in their own agency can be added, and the home house, whose supervisor manages the account, can never be removed. | `src/auth/middleware.ts`, `src/auth/routes.ts`, `src/staff/houses.ts` |
+| Staff see their own drafts and returned reports, nothing else, and only while signed in to the house the report is about | `canView` in `src/reports/routes.ts` |
 | Once submitted, a report disappears from the staff view | same |
 | Supervisors see their own house only, never drafts | same |
 | Submit is refused until required fields are filled, and lists what is missing | `src/reports/fields.ts` |
@@ -99,7 +100,8 @@ npm run typecheck
 | Method | Path | Who | What |
 |---|---|---|---|
 | GET | `/health` | anyone | database check |
-| GET | `/me` | signed in | current user, whether voice is on, the shift grace minutes, and whether password sign in is on |
+| POST | `/auth/login` | anyone | `{ email, password, residence_id? }`; returns `{ token, residence_id, residences }`, the house signed in to and every house the person may pick; 403 `not_your_house` |
+| GET | `/me` | signed in | current user, the house signed in to and `residences` (every house they may pick, home first), whether voice is on, the shift grace minutes, and whether password sign in is on |
 | GET | `/clients` | signed in | clients in your house |
 | GET | `/staff` | supervisor | staff in your house with email, `active` and `locked`, removed accounts last |
 | POST | `/staff` | supervisor | add a staff account `{ display_name, email }`; returns it with `temporary_password`, shown this once; 409 `email_taken` |
@@ -146,6 +148,16 @@ npm run user:add -- --email jane@agency.org --name "Jane Doe" --role staff --res
 ```
 
 People change their password from the app.
+
+Staff who cover more than one house in the agency are set up from the command line for now. Supervisors can't be, since a second house would widen what they can see and approve.
+
+```bash
+npm run user:house -- --email jane@agency.org                     # their houses and the others in the agency
+npm run user:house -- --email jane@agency.org --add <residence id>
+npm run user:house -- --email jane@agency.org --remove <residence id>
+```
+
+They then sign in with `residence_id` for the house they are at. Shifts don't name a house yet, so a shift counts at any of their houses; the location check still holds them to the one they picked.
 
 ## Before real client data
 
