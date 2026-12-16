@@ -6,7 +6,8 @@ Rules for every item: it must change real behaviour or real docs, come with test
 
 ## Up next
 
-- [ ] Staff who work in more than one house: a user to residence link table, with the location check using the house they pick at sign in.
+- [ ] Staff who work in more than one house, part 2: a shift names its house, sign in to a house needs a shift there, and a supervisor can schedule staff linked to their house (API and app).
+- [ ] Staff who work in more than one house, part 3: on the phone, ask which house after the password when there is more than one, show the house name on every screen, with a browser test.
 - [ ] Plain columns for non identifying fields (incident type, level, dates, house) so counts and dashboards don't need to decrypt every report.
 - [ ] Pilot numbers screen for supervisors: average minutes from report start to send, and how often reports are sent back, for the last 30 days.
 - [ ] Time handling: send dates and times as typed and convert on the server only, with tests for a phone set to another time zone.
@@ -22,6 +23,7 @@ Rules for every item: it must change real behaviour or real docs, come with test
 
 ## Done
 
+- [x] Staff who work in more than one house, part 1: a `user_residences` link table, sign in picks one of the person's houses, and the location check, clients and reports use that house; `npm run user:house` to link and unlink (API). (2026-12-16, bd7743f)
 - [x] Background processing for recordings, part 2: the app sends `Prefer: respond-async`, shows that the recording is being processed, checks `GET /reports/:id/recordings/:recordingId` until it is done or failed, keeps the recording on the phone until then, with the voice browser test updated. (2026-12-15, e7f0327)
 - [x] Background processing for recordings, part 1: with `Prefer: respond-async`, `POST /reports/:id/recording` answers 202 at once and processes in the background, and `GET /reports/:id/recordings/:recordingId` gives the result (API). (2026-12-14, d5e11df)
 - [x] Offline drafts on the phone: keep typed answers on the device when saving fails, and send them when the connection comes back. (2026-12-13, bac7a52)
