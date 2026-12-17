@@ -3,11 +3,12 @@ import { CalendarCheck, CalendarX } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { ApiError } from "../api/client";
-import type { Shift, StaffMember } from "../api/types";
+import type { Shift, ShiftStaff } from "../api/types";
 import { useSignedIn } from "../auth/session";
 import type { SupervisorRoutes } from "../navigation";
 import { isDate, localDate, normalizeTime } from "../report/questions";
 import { COMMON_SHIFTS, dayLabel, onNow, shiftHours, shiftRange, splitShift } from "../shifts/times";
+import { accessNote, whoLabel } from "../shifts/who";
 import { color, space, type } from "../theme";
 import { Button, Choice, Field, Input, Notice, Screen, Title } from "../ui";
 
@@ -26,7 +27,7 @@ export function ShiftScreen({ navigation, route }: NativeStackScreenProps<Superv
   const underWay = editing ? onNow(editing) : false;
   const initial = editing ? splitShift(editing) : { date: localDate(), start: "", end: "" };
 
-  const [staff, setStaff] = useState<StaffMember[]>();
+  const [staff, setStaff] = useState<ShiftStaff[]>();
   // Coming straight from adding someone, the new account is already picked.
   const [who, setWho] = useState(editing?.user_id ?? route.params?.userId);
   const [dayMode, setDayMode] = useState(initial.date === localDate() ? "today" : initial.date === tomorrow() ? "tomorrow" : "other");
@@ -39,8 +40,8 @@ export function ShiftScreen({ navigation, route }: NativeStackScreenProps<Superv
 
   useEffect(() => {
     if (editing) return;
-    // Removed accounts can't sign in, so there's no point offering them a shift.
-    api.staff().then((all) => setStaff(all.filter((s) => s.active))).catch((e) => {
+    // Active staff set up for this house, including those who cover it from another house.
+    api.shiftStaff().then(setStaff).catch((e) => {
       if (!handleAuthError(e)) setError("Couldn't load your staff list.");
     });
   }, [api, editing, handleAuthError]);
@@ -93,7 +94,7 @@ export function ShiftScreen({ navigation, route }: NativeStackScreenProps<Superv
     }
   };
 
-  const name = editing?.display_name ?? staff?.find((s) => s.id === who)?.display_name;
+  const person = editing ? { id: editing.user_id, display_name: editing.display_name, home_house: null } : staff?.find((s) => s.id === who);
   const intro = editing
     ? `${dayLabel(editing.starts_at)}, ${shiftHours(editing)}`
     : grace ? `Staff can sign in from ${grace} minutes before a shift to ${grace} minutes after it.` : "Staff can sign in only during a shift.";
@@ -138,9 +139,9 @@ export function ShiftScreen({ navigation, route }: NativeStackScreenProps<Superv
           {staff === undefined ? (
             <Text style={type.hint}>Loading staff…</Text>
           ) : staff.length === 0 ? (
-            <Text style={type.hint}>There are no staff accounts in this house yet.</Text>
+            <Text style={type.hint}>Nobody is set up to work in this house yet.</Text>
           ) : (
-            <Choice wrap options={staff.map((s) => ({ label: s.display_name, value: s.id }))} value={who} onChange={setWho} />
+            <Choice wrap options={staff.map((s) => ({ label: whoLabel(s), value: s.id }))} value={who} onChange={setWho} />
           )}
         </Field>
       ) : null}
@@ -214,7 +215,7 @@ export function ShiftScreen({ navigation, route }: NativeStackScreenProps<Superv
       </View>
       <Text style={[type.small, { color: color.inkMuted }]}>
         24 hour clock. An end time earlier than the start means the shift runs past midnight.
-        {name ? ` ${name} can only use AideIQ during their shifts.` : ""}
+        {accessNote(person, me.house_name)}
       </Text>
     </Screen>
   );

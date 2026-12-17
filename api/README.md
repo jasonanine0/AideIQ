@@ -71,10 +71,10 @@ npm run typecheck
 | Rule | Where it is enforced |
 |---|---|
 | Staff only file reports for clients in their own house | `POST /reports` |
-| Staff can only log in during a scheduled shift (plus `SHIFT_GRACE_MINUTES`) | `src/auth/middleware.ts` |
+| Staff can only log in during a scheduled shift (plus `SHIFT_GRACE_MINUTES`) at the house they signed in to. A shift at one house never opens another | `src/auth/middleware.ts` |
 | Supervisors add staff accounts to their own house only, never supervisors and never in another house. The temporary password is in the one response that creates it (sent `no-store`) and only its hash is kept. A used email is refused whatever its case. Off when `AUTH_MODE=entra`. | `src/staff/routes.ts` |
 | Supervisors can reset the password of, or unlock, active staff in their own house only, never a supervisor. A reset shows the new temporary password once (sent `no-store`), keeps only its hash, and also lifts any lock. Unlocking keeps the person's password and gives back a full five tries. Both are off when `AUTH_MODE=entra`. | `src/staff/routes.ts` |
-| Supervisors add, change and remove shifts for active staff in their own house only. Overlapping shifts, shifts over 24 hours or more than 90 days ahead are refused. | `src/shifts/routes.ts` |
+| Every shift is at one house. Supervisors add, change and remove shifts at their own house only, for active staff set up to work there, including staff from another house who cover it. A shift at another house, even for the same person, is that house's supervisor's. Overlapping shifts, at any house, shifts over 24 hours or more than 90 days ahead are refused. The database refuses a shift at a house the person isn't set up for, and puts one saved without a house at their home house. | `src/shifts/routes.ts`, `shifts_house` trigger |
 | A shift that has ended never changes. Once a shift starts only its end can move, and removing it ends it now instead of erasing it. | same |
 | Staff can only use the app within a set distance of their house, once a supervisor sets its location. The phone's location is checked on each request and never stored. | `src/auth/geofence.ts` |
 | Staff who work at more than one house pick one at sign in, from the houses they are set up for (`user_residences`). The location check, clients and new reports all go by that house. Leaving it out means their home house. A house is offered only after the right password, so sign in can't be used to learn who works where, and taking someone off a house stops that sign in on its next request. Only houses in their own agency can be added, and the home house, whose supervisor manages the account, can never be removed. | `src/auth/middleware.ts`, `src/auth/routes.ts`, `src/staff/houses.ts` |
@@ -110,8 +110,9 @@ npm run typecheck
 | GET | `/residence` | supervisor | your house, its location and radius |
 | PUT | `/residence/location` | supervisor | set the house location from where you stand `{ latitude, longitude, accuracy_m, radius_m }` |
 | DELETE | `/residence/location` | supervisor | turn the location check off |
-| GET | `/shifts?days=14` | supervisor | shifts in your house that haven't ended and start within `days` (up to 90), soonest first |
-| POST | `/shifts` | supervisor | add a shift `{ user_id, starts_at, ends_at }`, times in ISO 8601 with an offset; 409 `overlap` names the shift in the way |
+| GET | `/shifts?days=14` | supervisor | shifts at your house that haven't ended and start within `days` (up to 90), soonest first, each with `residence_id` and `house_name` |
+| GET | `/shifts/staff` | supervisor | `{ staff }`: who can be put on a shift at your house, your own staff first, then staff who cover it from another house, with that house in `home_house` (null for your own) |
+| POST | `/shifts` | supervisor | add a shift at your house `{ user_id, starts_at, ends_at }`, times in ISO 8601 with an offset; 409 `overlap` names the shift in the way and its house |
 | PATCH | `/shifts/:id` | supervisor | change `{ starts_at?, ends_at? }`; only the end once it has started |
 | DELETE | `/shifts/:id` | supervisor | remove a shift that hasn't started, or end one under way now |
 | POST | `/reports` | staff | new draft `{ client_id, fields?, transcript? }` |
@@ -157,7 +158,7 @@ npm run user:house -- --email jane@agency.org --add <residence id>
 npm run user:house -- --email jane@agency.org --remove <residence id>
 ```
 
-They then sign in with `residence_id` for the house they are at. Shifts don't name a house yet, so a shift counts at any of their houses; the location check still holds them to the one they picked.
+They then sign in with `residence_id` for the house they are at, and need a shift at that house. Each house's supervisor puts them on the rota there from the app. Taking someone off a house leaves any shifts they had there in place but useless, and drops them from that house's shift list.
 
 ## Before real client data
 

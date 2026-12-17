@@ -84,6 +84,12 @@ beforeEach(async () => {
   ]);
 });
 
+// Pat is set up for Birch too, and today's shift is there rather than at Maple.
+const onShiftAtBirch = async () => {
+  await linkHouse(db, pat, birch);
+  await db.query("UPDATE shifts SET residence_id = $2 WHERE user_id = $1", [pat, birch]);
+};
+
 const login = (body: object) => request(app).post("/auth/login").send({ email: "pat@demo.aideiq.app", password: PASSWORD, ...body });
 const get = (path: string, token: string, where: string) =>
   request(app).get(path).set("Authorization", `Bearer ${token}`).set(LOCATION_HEADER, where);
@@ -127,7 +133,7 @@ describe("signing in to one of several houses", () => {
   });
 
   it("checks the location against the house picked, not the home house", async () => {
-    await linkHouse(db, pat, birch);
+    await onShiftAtBirch();
     const { token } = (await login({ residence_id: birch })).body;
 
     const atBirch = await get("/me", token, at(BIRCH));
@@ -142,7 +148,7 @@ describe("signing in to one of several houses", () => {
   });
 
   it("shows the clients of the house picked only", async () => {
-    await linkHouse(db, pat, birch);
+    await onShiftAtBirch();
     const { token } = (await login({ residence_id: birch })).body;
     const res = await get("/clients", token, at(BIRCH));
     expect(res.body.clients.map((c: { id: string }) => c.id)).toEqual([birchClient]);
@@ -162,7 +168,7 @@ describe("signing in to one of several houses", () => {
   });
 
   it("stops a sign in working as soon as the person is taken off that house", async () => {
-    await linkHouse(db, pat, birch);
+    await onShiftAtBirch();
     const { token } = (await login({ residence_id: birch })).body;
     expect((await get("/me", token, at(BIRCH))).status).toBe(200);
     await unlinkHouse(db, pat, birch);
@@ -183,9 +189,47 @@ describe("signing in to one of several houses", () => {
   });
 });
 
+describe("shifts for staff at more than one house", () => {
+  it("lets a shift open only the house it is at", async () => {
+    await linkHouse(db, pat, birch);
+    const atBirch = (await login({ residence_id: birch })).body.token;
+    const refused = await get("/me", atBirch, at(BIRCH));
+    expect(refused.status).toBe(403);
+    expect(refused.body.error.code).toBe("off_shift");
+    expect(refused.body.error.message).toContain("Birch House");
+    expect((await get("/me", (await login({})).body.token, at(MAPLE))).status).toBe(200);
+
+    await db.query("UPDATE shifts SET residence_id = $2 WHERE user_id = $1", [pat, birch]);
+    expect((await get("/me", atBirch, at(BIRCH))).status).toBe(200);
+    expect((await get("/me", (await login({})).body.token, at(MAPLE))).status).toBe(403);
+  });
+
+  it("puts a shift saved without a house at the home house", async () => {
+    const { rows } = await db.query("SELECT residence_id FROM shifts WHERE user_id = $1", [pat]);
+    expect(rows).toEqual([{ residence_id: maple }]);
+  });
+
+  it("refuses a shift at a house the person isn't set up for", async () => {
+    const add = (house: string) =>
+      db.query("INSERT INTO shifts (user_id, residence_id, starts_at, ends_at) VALUES ($1, $2, now() + interval '1 day', now() + interval '25 hours')", [
+        pat, house,
+      ]);
+    await expect(add(birch)).rejects.toThrow(/set up for/);
+    await expect(add(otherAgencyHouse)).rejects.toThrow(/set up for/);
+    await expect(db.query("UPDATE shifts SET residence_id = $2 WHERE user_id = $1", [pat, birch])).rejects.toThrow(/set up for/);
+  });
+});
+
 describe("reports for staff at more than one house", () => {
   it("files each report under the house signed in to, and shows a draft only there", async () => {
+    // Pat's Maple shift ended ten minutes ago, inside the grace period for finishing up there,
+    // and the Birch shift has begun.
     await linkHouse(db, pat, birch);
+    await db.query("UPDATE shifts SET ends_at = now() - interval '10 minutes' WHERE user_id = $1", [pat]);
+    await db.query(
+      "INSERT INTO shifts (user_id, residence_id, starts_at, ends_at) VALUES ($1, $2, now() - interval '10 minutes', now() + interval '8 hours')",
+      [pat, birch],
+    );
     const atMaple = (await login({})).body.token;
     const atBirch = (await login({ residence_id: birch })).body.token;
     const post = (token: string, where: string, client: string) =>

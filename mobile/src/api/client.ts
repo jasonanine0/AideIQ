@@ -1,7 +1,7 @@
 import { LOCATION_CODES, LocationDenied, locationHeaders } from "../auth/location";
 import { downloadReportPdf } from "../report/pdf";
 import { uploadRecording } from "../report/recording";
-import type { Client, DemoUser, House, Level, Me, NewStaffAccount, RecordingStatus, Report, ReportFields, ReportSend, Shift, ShiftRemoval, StaffMember, SubmitReceipt, WaitingSummary } from "./types";
+import type { Client, DemoUser, House, Level, Me, NewStaffAccount, RecordingStatus, Report, ReportFields, ReportSend, Shift, ShiftRemoval, ShiftStaff, StaffMember, SubmitReceipt, WaitingSummary } from "./types";
 
 export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:4000";
 
@@ -109,6 +109,7 @@ export function api(token: string) {
     sendBack: (id: string, reason: string) => request<Report>(`/reports/${id}/return`, { method: "POST", token, body: { reason } }),
     approve: (id: string, level: Level) =>
       request<Report>(`/reports/${id}/approve`, { method: "POST", token, body: { confirmed_level: level } }),
+    shiftStaff: () => request<{ staff: ShiftStaff[] }>("/shifts/staff", { token }).then((r) => r.staff),
     shifts: (days = 14) => request<{ shifts: Shift[] }>(`/shifts?days=${days}`, { token }).then((r) => r.shifts),
     addShift: (userId: string, startsAt: string, endsAt: string) =>
       request<Shift>("/shifts", { method: "POST", token, body: { user_id: userId, starts_at: startsAt, ends_at: endsAt } }),

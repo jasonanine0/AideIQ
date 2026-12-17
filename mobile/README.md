@@ -30,7 +30,7 @@ npm run typecheck # strict, unused code is an error
 | Sent | Confirmation and a reference number. |
 | Reports to review (supervisor) | Reports waiting for review, oldest first, flagged for a missing or late guardian call, injuries and 911 calls. Then reports sent back and recent approvals. While the list is open it checks once a minute for newly sent reports and shows them without a refresh, marked New until opened, with a count beside the heading and in the browser tab. A recording's A+ suggestion is red and an A amber, on both the badge and the row's icon, so they stand out from a B. |
 | Staff shifts (supervisor) | From "Manage shifts" on the review list, which also says who is on now. The next two weeks of shifts, grouped by day. |
-| Shift (supervisor) | Add a shift for someone in the house: Today, Tomorrow or another day, and 7 to 3, 3 to 11 or 11 to 7 in one tap, or typed times. An end before the start runs past midnight. A shift under way can only have its end changed, and removing it ends it now so the record stays. Removing takes a second tap. Overlaps are refused with the shift that's in the way. |
+| Shift (supervisor) | Add a shift for someone in the house, or for staff from another house who cover this one too, shown with their home house in brackets: Today, Tomorrow or another day, and 7 to 3, 3 to 11 or 11 to 7 in one tap, or typed times. An end before the start runs past midnight. A shift under way can only have its end changed, and removing it ends it now so the record stays. Removing takes a second tap. Overlaps are refused with the shift that's in the way, naming the other house when it's there. |
 | Staff accounts (supervisor) | From "Manage staff" on the review list, which also says how many are locked out. Everyone with an active staff account in the house, with "Locked out" beside anyone locked. There is no Add button when the agency signs in with Microsoft. |
 | Staff account (supervisor) | Tapping someone. Add a shift for them, unlock a locked account (they keep their password), or reset a forgotten password. Reset takes a second tap, then shows the new temporary password once, the same way as Add staff, with only Done to leave. Unlock and reset are hidden when the agency signs in with Microsoft. |
 | Add staff (supervisor) | Full name and work email. The temporary password is then shown once, large and selectable, with a reminder to hand it over in person. There is no back arrow or swipe while it's up, only Done or "Add a shift" for the new person, who is then already picked. |
@@ -77,6 +77,7 @@ src/review/useEvery.ts  a timer that pauses in the background
 src/review/history.ts   which sends answered a send back, and each answer in plain words
 src/review/StaffChanges what staff changed after a send back, on the review screen
 src/shifts/times.ts     shift times, overnights and day labels
+src/shifts/who.ts       who can be put on a shift, and what their shift lets them do
 src/staff/newStaff.ts   add staff form checks
 src/staff/TemporaryPassword  the one time password view, and keeping it on screen
 src/screens/            one file per screen

@@ -78,17 +78,18 @@ export function authenticate(db: Db, verifier: TokenVerifier, shiftGraceMinutes:
     const row = rows[0];
     if (!row) return next(unauthorized());
 
-    // Staff can only use the app around a scheduled shift. Supervisors are not limited.
+    // Staff can only use the app around a scheduled shift at the house they signed in to, so a
+    // shift at one house never opens another. Supervisors are not limited.
     if (row.role === "staff") {
       const onShift = await db.query(
         `SELECT 1 FROM shifts
-          WHERE user_id = $1
+          WHERE user_id = $1 AND residence_id = $3
             AND now() BETWEEN starts_at - make_interval(mins => $2) AND ends_at + make_interval(mins => $2)
           LIMIT 1`,
-        [row.id, shiftGraceMinutes],
+        [row.id, shiftGraceMinutes, row.residence_id],
       );
       if (onShift.rowCount === 0) {
-        return next(new HttpError(403, "off_shift", "You can only use the app during your scheduled shift"));
+        return next(new HttpError(403, "off_shift", `You can only use the app during a scheduled shift at ${row.house_name}`));
       }
 
       // And only at their house, when the house's location has been set.

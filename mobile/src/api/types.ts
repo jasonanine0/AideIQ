@@ -103,6 +103,18 @@ export type StaffMember = { id: string; display_name: string; email: string | nu
 // From adding an account or resetting its password. The temporary password is only ever in
 // this one response. The server keeps just its hash.
 export type NewStaffAccount = { staff: StaffMember; temporary_password: string };
-export type Shift = { id: string; user_id: string; display_name: string; starts_at: string; ends_at: string };
+// A shift is at one house and lets its person sign in there only.
+export type Shift = {
+  id: string;
+  user_id: string;
+  display_name: string;
+  residence_id: string;
+  house_name: string;
+  starts_at: string;
+  ends_at: string;
+};
+// Someone who can be put on a shift at the supervisor's house. `home_house` names the house a
+// visiting staff member comes from, and is null for the house's own staff.
+export type ShiftStaff = { id: string; display_name: string; home_house: string | null };
 // Removing a shift that hasn't started deletes it. One under way is ended now and returned.
 export type ShiftRemoval = { removed: true; shift: null } | { removed: false; shift: Shift };

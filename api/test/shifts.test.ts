@@ -22,7 +22,7 @@ const config = loadConfig({
 
 let db: Db;
 let app: ReturnType<typeof createApp>;
-let w: { supervisor: string; otherSupervisor: string; staff: string; otherHouseStaff: string; inactive: string };
+let w: { houseA: string; houseB: string; supervisor: string; otherSupervisor: string; staff: string; otherHouseStaff: string; inactive: string };
 
 const HOUR = 3_600_000;
 const at = (hoursFromNow: number) => new Date(Date.now() + hoursFromNow * HOUR).toISOString();
@@ -55,6 +55,8 @@ beforeEach(async () => {
       agency, house, role, name, active,
     ]);
   w = {
+    houseA,
+    houseB,
     supervisor: await user(houseA, "supervisor", "Supervisor A"),
     otherSupervisor: await user(houseB, "supervisor", "Supervisor B"),
     staff: await user(houseA, "staff", "Pat Demo"),
@@ -223,5 +225,68 @@ describe("supervisor shift screen", () => {
     await shiftAt(w.staff, 2, 10);
     await add({ user_id: w.staff, starts_at: at(4), ends_at: at(6) });
     expect(await auditRows()).toEqual([]);
+  });
+});
+
+describe("staff who cover more than one house", () => {
+  // Lee's home is House B, and Lee covers House A too.
+  const leeCoversA = () => db.query("INSERT INTO user_residences (user_id, residence_id) VALUES ($1, $2)", [w.otherHouseStaff, w.houseA]);
+  const staffList = async (by = w.supervisor) => request(app).get("/shifts/staff").set("Authorization", await as(by));
+  const me = async (user: string, house?: string) =>
+    request(app).get("/me").set("Authorization", `Bearer ${await issueDevToken(SECRET, user, house)}`);
+
+  it("offers the house's own active staff first, then staff who cover it, naming their home house", async () => {
+    expect((await staffList()).body.staff).toEqual([{ id: w.staff, display_name: "Pat Demo", home_house: null }]);
+    await leeCoversA();
+    expect((await staffList()).body.staff).toEqual([
+      { id: w.staff, display_name: "Pat Demo", home_house: null },
+      { id: w.otherHouseStaff, display_name: "Lee Demo", home_house: "House B" },
+    ]);
+    expect((await staffList(w.otherSupervisor)).body.staff).toEqual([{ id: w.otherHouseStaff, display_name: "Lee Demo", home_house: null }]);
+    expect((await staffList(w.staff)).status).toBe(403);
+  });
+
+  it("schedules a visiting staff member at this house, which lets them in here and not at home", async () => {
+    expect((await add({ user_id: w.otherHouseStaff, starts_at: at(-1), ends_at: at(7) })).status).toBe(404);
+    await leeCoversA();
+    const res = await add({ user_id: w.otherHouseStaff, starts_at: at(-1), ends_at: at(7) });
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ user_id: w.otherHouseStaff, residence_id: w.houseA, house_name: "House A" });
+
+    expect((await me(w.otherHouseStaff, w.houseA)).status).toBe(200);
+    const atHome = await me(w.otherHouseStaff);
+    expect(atHome.status).toBe(403);
+    expect(atHome.body.error.code).toBe("off_shift");
+    expect(await auditRows()).toEqual([{ user_id: w.supervisor, action: "shift.added", subject_user_id: w.otherHouseStaff }]);
+  });
+
+  it("keeps each house's shifts to its own supervisor", async () => {
+    await leeCoversA();
+    const atA = (await add({ user_id: w.otherHouseStaff, starts_at: at(2), ends_at: at(10) })).body.id;
+    const atB = (await add({ user_id: w.otherHouseStaff, starts_at: at(26), ends_at: at(34) }, w.otherSupervisor)).body.id;
+
+    expect((await list()).body.shifts.map((s: { id: string }) => s.id)).toEqual([atA]);
+    expect((await list(w.otherSupervisor)).body.shifts.map((s: { id: string }) => s.id)).toEqual([atB]);
+    expect((await change(atB, { ends_at: at(33) })).status).toBe(404);
+    expect((await remove(atB)).status).toBe(404);
+    expect((await remove(atA, w.otherSupervisor)).status).toBe(404);
+  });
+
+  it("refuses a shift that overlaps one at another house, and names that house", async () => {
+    await leeCoversA();
+    await add({ user_id: w.otherHouseStaff, starts_at: at(2), ends_at: at(10) }, w.otherSupervisor);
+    const res = await add({ user_id: w.otherHouseStaff, starts_at: at(8), ends_at: at(16) });
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe("overlap");
+    expect(res.body.error.message).toBe("That overlaps another shift for Lee Demo at House B. Change or remove that one first.");
+    expect(res.body.error.details.shift).toMatchObject({ house_name: "House B" });
+  });
+
+  it("drops someone's shifts from the list once they no longer cover the house", async () => {
+    await leeCoversA();
+    await add({ user_id: w.otherHouseStaff, starts_at: at(2), ends_at: at(10) });
+    await db.query("DELETE FROM user_residences WHERE user_id = $1 AND residence_id = $2", [w.otherHouseStaff, w.houseA]);
+    expect((await list()).body.shifts).toEqual([]);
+    expect((await staffList()).body.staff.map((s: { id: string }) => s.id)).toEqual([w.staff]);
   });
 });

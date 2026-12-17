@@ -1,9 +1,18 @@
 import type { Shift } from "../src/api/types";
 import { byDay, dayLabel, onNow, shiftHours, shiftRange, splitShift } from "../src/shifts/times";
+import { accessNote, whoLabel } from "../src/shifts/who";
 
 // Built from local wall clock times, so the tests hold in any time zone the machine is set to.
 const local = (date: string, time: string) => new Date(`${date}T${time}:00`).toISOString();
-const shift = (id: string, starts_at: string, ends_at: string): Shift => ({ id, user_id: "u", display_name: "Pat Demo", starts_at, ends_at });
+const shift = (id: string, starts_at: string, ends_at: string): Shift => ({
+  id,
+  user_id: "u",
+  display_name: "Pat Demo",
+  residence_id: "h",
+  house_name: "Maple House",
+  starts_at,
+  ends_at,
+});
 
 describe("shiftRange", () => {
   it("makes a day shift on the given date", () =>
@@ -60,5 +69,23 @@ describe("shift labels", () => {
       ["Today", ["overnight", "day", "evening"]],
       ["Tomorrow", ["tomorrow"]],
     ]);
+  });
+});
+
+describe("who a shift is for", () => {
+  const own = { id: "a", display_name: "Pat Demo", home_house: null };
+  const visitor = { id: "b", display_name: "Lee Demo", home_house: "Birch House" };
+
+  it("names a visiting staff member's home house, and leaves the house's own staff plain", () => {
+    expect(whoLabel(own)).toBe("Pat Demo");
+    expect(whoLabel(visitor)).toBe("Lee Demo (Birch House)");
+  });
+
+  it("says a visitor's shift opens this house only", () => {
+    expect(accessNote(own, "Maple House")).toBe(" Pat Demo can only use AideIQ during their shifts.");
+    expect(accessNote(visitor, "Maple House")).toBe(
+      " Lee Demo can only use AideIQ at Maple House during shifts here. Their shifts at Birch House are set there.",
+    );
+    expect(accessNote(undefined, "Maple House")).toBe("");
   });
 });
