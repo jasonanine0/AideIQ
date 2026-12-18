@@ -1,7 +1,7 @@
 import { LOCATION_CODES, LocationDenied, locationHeaders } from "../auth/location";
 import { downloadReportPdf } from "../report/pdf";
 import { uploadRecording } from "../report/recording";
-import type { Client, DemoUser, House, Level, Me, NewStaffAccount, RecordingStatus, Report, ReportFields, ReportSend, Shift, ShiftRemoval, ShiftStaff, StaffMember, SubmitReceipt, WaitingSummary } from "./types";
+import type { Client, DemoUser, House, Level, Login, Me, NewStaffAccount, RecordingStatus, Report, ReportFields, ReportSend, Shift, ShiftRemoval, ShiftStaff, StaffMember, SubmitReceipt, WaitingSummary } from "./types";
 
 export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:4000";
 
@@ -121,8 +121,9 @@ export function api(token: string) {
 export type Api = ReturnType<typeof api>;
 
 export const auth = {
-  login: (email: string, password: string) =>
-    request<{ token: string }>("/auth/login", { method: "POST", body: { email, password } }).then((r) => r.token),
+  // Leaving out the house signs in to the home house.
+  login: (email: string, password: string, residenceId?: string) =>
+    request<Login>("/auth/login", { method: "POST", body: { email, password, ...(residenceId ? { residence_id: residenceId } : {}) } }),
 };
 
 export const devAuth = {

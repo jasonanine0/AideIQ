@@ -158,7 +158,7 @@ npm run user:house -- --email jane@agency.org --add <residence id>
 npm run user:house -- --email jane@agency.org --remove <residence id>
 ```
 
-They then sign in with `residence_id` for the house they are at, and need a shift at that house. Each house's supervisor puts them on the rota there from the app. Taking someone off a house leaves any shifts they had there in place but useless, and drops them from that house's shift list.
+The app then asks which house they are at after the password, and signs in with `residence_id` for it. They need a shift at that house. Each house's supervisor puts them on the rota there from the app. Taking someone off a house leaves any shifts they had there in place but useless, and drops them from that house's shift list.
 
 ## Before real client data
 

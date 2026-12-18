@@ -1,13 +1,15 @@
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Text, View } from "react-native";
+import { useSignedIn } from "../auth/session";
 import type { Routes } from "../navigation";
 import { formatWhen } from "../report/questions";
 import { color, space, type } from "../theme";
 import { CheckCircle2 } from "lucide-react-native";
-import { Button, Screen } from "../ui";
+import { Button, HouseLine, Screen } from "../ui";
 
 export function SentScreen({ navigation, route }: NativeStackScreenProps<Routes, "Sent">) {
   const { id, submittedAt } = route.params;
+  const { me } = useSignedIn();
   return (
     <Screen footer={<Button label="Done" onPress={() => navigation.popToTop()} />}>
       <View style={{ paddingTop: space.xxl }}>
@@ -28,6 +30,7 @@ export function SentScreen({ navigation, route }: NativeStackScreenProps<Routes,
         <Text style={type.title} accessibilityRole="header">
           Sent to your supervisor
         </Text>
+        <HouseLine house={me.house_name} />
         <Text style={[type.body, { marginTop: space.md }]}>Sent {formatWhen(submittedAt)}.</Text>
         <Text style={[type.body, { marginTop: space.md, color: color.inkMuted }]}>
           You won't see this report again unless your supervisor sends it back with a question.

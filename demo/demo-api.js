@@ -7,6 +7,8 @@
   var TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
   var CODE = /^[A-Z]{2}\d{3}$/;
   var HOUSE = "house-1";
+  // The demo has one house, so the app never asks which one.
+  var HOUSES = [{ id: HOUSE, name: "Maple House (demo)" }];
   var USERS = [
     { id: "u-sup", display_name: "Demo Supervisor", role: "supervisor", email: "supervisor@demo.aideiq.app" },
     { id: "u-dsp1", display_name: "Demo DSP One", role: "staff", email: "dsp1@demo.aideiq.app" },
@@ -139,7 +141,7 @@
       var who = USERS.find(function (u) { return u.email === String((body && body.email) || "").trim().toLowerCase(); });
       var pw = who && ((s.passwords && s.passwords[who.id]) || "aideiq-demo-2026");
       if (!who || !body || body.password !== pw) return fail(401, "bad_credentials", "That email and password don't match.");
-      return ok({ token: "demo." + who.id });
+      return ok({ token: "demo." + who.id, residence_id: HOUSE, residences: HOUSES });
     }
 
     var user = USERS.find(function (u) { return auth === "Bearer demo." + u.id; });
@@ -157,7 +159,7 @@
       }
     }
 
-    if (path === "/me") return ok({ id: user.id, role: user.role, display_name: user.display_name, residence_id: HOUSE, voice_enabled: false });
+    if (path === "/me") return ok({ id: user.id, role: user.role, display_name: user.display_name, residence_id: HOUSE, house_name: HOUSES[0].name, residences: HOUSES, voice_enabled: false });
     if (path === "/clients") return ok({ clients: CLIENTS });
     if (path === "/residence" || path === "/residence/location") {
       if (user.role !== "supervisor") return fail(403, "forbidden", "Not allowed");

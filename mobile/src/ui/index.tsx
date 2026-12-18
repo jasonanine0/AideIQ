@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   ChevronRight,
+  House as HouseIcon,
   Info,
   Mic,
   type LucideIcon,
@@ -319,8 +320,8 @@ export function Logo({ size = 40 }: { size?: number }) {
   );
 }
 
-// The top of a home screen: who is signed in, and the screen's name.
-export function AppHeader({ title, name, role }: { title: string; name: string; role: string }) {
+// The top of a home screen: who is signed in, the house they signed in to, and the screen's name.
+export function AppHeader({ title, name, role, house }: { title: string; name: string; role: string; house: string }) {
   const initials = name
     .split(/\s+/)
     .map((w) => w[0])
@@ -343,6 +344,32 @@ export function AppHeader({ title, name, role }: { title: string; name: string; 
       <Text style={[type.hint, { marginTop: space.xs }]}>
         {name}  ·  {role}
       </Text>
+      <HouseLine house={house} />
+    </View>
+  );
+}
+
+// The house someone is signed in to. Staff who cover more than one house see it on every
+// screen, so nobody files a report against the wrong house.
+export function HouseLine({ house }: { house: string }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 2 }} accessible accessibilityLabel={`At ${house}`}>
+      <HouseIcon size={13} color={color.inkMuted} />
+      <Text style={type.small} numberOfLines={1}>
+        {house}
+      </Text>
+    </View>
+  );
+}
+
+// A screen's title in the top bar, with the house underneath.
+export function HeaderTitle({ title, house }: { title: string; house: string }) {
+  return (
+    <View>
+      <Text style={{ color: color.ink, fontFamily: font.semibold, fontSize: 16 }} accessibilityRole="header" numberOfLines={1}>
+        {title}
+      </Text>
+      <HouseLine house={house} />
     </View>
   );
 }
