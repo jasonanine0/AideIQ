@@ -6,7 +6,6 @@ Rules for every item: it must change real behaviour or real docs, come with test
 
 ## Up next
 
-- [ ] Staff who work in more than one house, part 3: on the phone, ask which house after the password when there is more than one, show the house name on every screen, with a browser test.
 - [ ] Plain columns for non identifying fields (incident type, level, dates, house) so counts and dashboards don't need to decrypt every report.
 - [ ] Pilot numbers screen for supervisors: average minutes from report start to send, and how often reports are sent back, for the last 30 days.
 - [ ] Time handling: send dates and times as typed and convert on the server only, with tests for a phone set to another time zone.
@@ -22,6 +21,7 @@ Rules for every item: it must change real behaviour or real docs, come with test
 
 ## Done
 
+- [x] Staff who work in more than one house, part 3: on the phone, ask which house after the password when there is more than one, show the house name on every screen, with a browser test. (2026-12-18, 86d3f9b)
 - [x] Staff who work in more than one house, part 2: a shift names its house, sign in to a house needs a shift there, and a supervisor can schedule staff linked to their house (API and app). (2026-12-17, a4f4624)
 - [x] Staff who work in more than one house, part 1: a `user_residences` link table, sign in picks one of the person's houses, and the location check, clients and reports use that house; `npm run user:house` to link and unlink (API). (2026-12-16, bd7743f)
 - [x] Background processing for recordings, part 2: the app sends `Prefer: respond-async`, shows that the recording is being processed, checks `GET /reports/:id/recordings/:recordingId` until it is done or failed, keeps the recording on the phone until then, with the voice browser test updated. (2026-12-15, e7f0327)
