@@ -126,7 +126,7 @@ export function ReviewQueueScreen({ navigation }: NativeStackScreenProps<Supervi
         }
       >
         <View style={{ width: "100%", maxWidth: 560, alignSelf: "center" }}>
-          <AppHeader title="Reports to review" name={me.display_name} role="Supervisor" />
+          <AppHeader title="Reports to review" name={me.display_name} role="Supervisor" house={me.house_name} />
 
           {error ? <Notice tone="danger">{error}</Notice> : null}
           {checkFailed && !error ? (

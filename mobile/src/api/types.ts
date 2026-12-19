@@ -84,6 +84,8 @@ export type Me = {
   display_name: string;
   residence_id: string;
   house_name: string;
+  // Every house this person may sign in to, home house first.
+  residences: HouseChoice[];
   location_required: boolean;
   voice_enabled: boolean;
   // Minutes either side of a shift that staff may still sign in.
@@ -91,6 +93,10 @@ export type Me = {
   // False when the agency signs in with Microsoft: staff are added there, not in the app.
   password_sign_in: boolean;
 };
+// A house someone may sign in to. Most people have one; staff who cover others have more.
+export type HouseChoice = { id: string; name: string };
+// From POST /auth/login: a token for `residence_id`, and every house the person may pick.
+export type Login = { token: string; residence_id: string; residences: HouseChoice[] };
 export type House = { id: string; name: string; latitude: number | null; longitude: number | null; radius_m: number };
 export type Client = { id: string; agency_client_id: string; initials: string };
 export type DemoUser = { id: string; display_name: string; role: Role; email: string | null };

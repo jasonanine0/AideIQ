@@ -16,7 +16,8 @@ type State =
 
 type Session = {
   state: State;
-  signIn: (token: string) => Promise<void>;
+  // `throwOffShift` lets the house picker say which house has no shift, instead of signing out.
+  signIn: (token: string, options?: { throwOffShift?: boolean }) => Promise<void>;
   signOut: (reason?: SignOutReason) => Promise<void>;
   // Screens call this when the API says the session is no longer valid.
   handleAuthError: (e: unknown) => boolean;
@@ -35,7 +36,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signIn = useCallback(
-    async (token: string) => {
+    async (token: string, options?: { throwOffShift?: boolean }) => {
       const client = api(token);
       try {
         const me = await client.me();
@@ -43,7 +44,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         lastActive.current = Date.now();
         setState({ kind: "signed_in", me, api: client });
       } catch (e) {
-        if (e instanceof ApiError && e.code === "off_shift") return signOut("off_shift");
+        if (e instanceof ApiError && e.code === "off_shift" && !options?.throwOffShift) return signOut("off_shift");
         throw e;
       }
     },

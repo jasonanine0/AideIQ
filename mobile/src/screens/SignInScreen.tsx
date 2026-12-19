@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Text, View, type TextInputInstance } from "react-native";
 import { ApiError, auth, devAuth } from "../api/client";
-import type { DemoUser } from "../api/types";
+import type { DemoUser, HouseChoice, Login } from "../api/types";
+import { asksWhichHouse, noShiftAt, tokenForHouse } from "../auth/houses";
+import { HousePicker } from "../auth/HousePicker";
 import { useSession } from "../auth/session";
 import { space, type } from "../theme";
 import { LogIn, ShieldCheck, UserRound } from "lucide-react-native";
@@ -25,6 +27,8 @@ export function SignInScreen({ reason }: { reason?: keyof typeof REASONS }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [demo, setDemo] = useState<DemoUser[]>([]);
+  // Set once the password is right, for staff who cover more than one house: they pick one next.
+  const [picking, setPicking] = useState<{ login: Login; email: string; password: string }>();
   const passwordBox = useRef<TextInputInstance>(null);
 
   useEffect(() => {
@@ -39,11 +43,25 @@ export function SignInScreen({ reason }: { reason?: keyof typeof REASONS }) {
     }
     setBusy(true);
     try {
-      await signIn(await auth.login(e.trim(), p));
+      const login = await auth.login(e.trim(), p);
+      if (asksWhichHouse(login)) setPicking({ login, email: e.trim(), password: p });
+      else await signIn(login.token);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Couldn't sign in. Try again.");
     } finally {
       setBusy(false);
+    }
+  };
+
+  const pickHouse = async (house: HouseChoice): Promise<string | undefined> => {
+    if (!picking) return undefined;
+    try {
+      const token = await tokenForHouse(picking.login, house, (id) => auth.login(picking.email, picking.password, id));
+      await signIn(token, { throwOffShift: true });
+      return undefined;
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "off_shift") return noShiftAt(house);
+      return err instanceof ApiError ? err.message : "Couldn't sign in. Try again.";
     }
   };
 
@@ -57,60 +75,71 @@ export function SignInScreen({ reason }: { reason?: keyof typeof REASONS }) {
         </View>
       </View>
 
-      <Text style={[type.title, { marginBottom: space.xl }]} accessibilityRole="header">
-        Sign in
-      </Text>
-
-      {reason ? <Notice tone={reason === "off_shift" ? "warning" : "info"}>{REASONS[reason]}</Notice> : null}
-      {error ? <Notice tone="danger">{error}</Notice> : null}
-
-      <Field label="Work email">
-        <Input
-          value={email}
-          onChangeText={setEmail}
-          placeholder="name@agency.org"
-          accessibilityLabel="Work email"
-          autoCapitalize="none"
-          autoCorrect={false}
-          autoComplete="email"
-          keyboardType="email-address"
-          textContentType="username"
-          returnKeyType="next"
-          onSubmitEditing={() => passwordBox.current?.focus()}
+      {picking ? (
+        <HousePicker
+          houses={picking.login.residences}
+          homeId={picking.login.residence_id}
+          onPick={pickHouse}
+          onBack={() => setPicking(undefined)}
         />
-      </Field>
-      <Field label="Password">
-        <View style={{ flexDirection: "row", gap: space.sm }}>
-          <Input
-            ref={passwordBox}
-            style={{ flex: 1, minWidth: 0 }}
-            value={password}
-            onChangeText={setPassword}
-            accessibilityLabel="Password"
-            secureTextEntry={!showPassword}
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="current-password"
-            textContentType="password"
-            returnKeyType="go"
-            onSubmitEditing={() => void submit()}
-          />
-          <Button label={showPassword ? "Hide" : "Show"} kind="secondary" compact onPress={() => setShowPassword((v) => !v)} />
-        </View>
-      </Field>
+      ) : (
+        <>
+          <Text style={[type.title, { marginBottom: space.xl }]} accessibilityRole="header">
+            Sign in
+          </Text>
 
-      <View style={{ marginTop: space.sm }}>
-        <Button label="Sign in" icon={LogIn} onPress={() => void submit()} busy={busy} />
-      </View>
-      <Text style={[type.hint, { marginTop: space.lg, textAlign: "center" }]}>
-        Forgot your password? Ask your supervisor to reset it.
-      </Text>
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginTop: space.md }}>
-        <ShieldCheck size={14} color="#737373" />
-        <Text style={type.small}>Reports are encrypted and every access is logged.</Text>
-      </View>
+          {reason ? <Notice tone={reason === "off_shift" ? "warning" : "info"}>{REASONS[reason]}</Notice> : null}
+          {error ? <Notice tone="danger">{error}</Notice> : null}
 
-      {demo.length > 0 ? (
+          <Field label="Work email">
+            <Input
+              value={email}
+              onChangeText={setEmail}
+              placeholder="name@agency.org"
+              accessibilityLabel="Work email"
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="email"
+              keyboardType="email-address"
+              textContentType="username"
+              returnKeyType="next"
+              onSubmitEditing={() => passwordBox.current?.focus()}
+            />
+          </Field>
+          <Field label="Password">
+            <View style={{ flexDirection: "row", gap: space.sm }}>
+              <Input
+                ref={passwordBox}
+                style={{ flex: 1, minWidth: 0 }}
+                value={password}
+                onChangeText={setPassword}
+                accessibilityLabel="Password"
+                secureTextEntry={!showPassword}
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="current-password"
+                textContentType="password"
+                returnKeyType="go"
+                onSubmitEditing={() => void submit()}
+              />
+              <Button label={showPassword ? "Hide" : "Show"} kind="secondary" compact onPress={() => setShowPassword((v) => !v)} />
+            </View>
+          </Field>
+
+          <View style={{ marginTop: space.sm }}>
+            <Button label="Sign in" icon={LogIn} onPress={() => void submit()} busy={busy} />
+          </View>
+          <Text style={[type.hint, { marginTop: space.lg, textAlign: "center" }]}>
+            Forgot your password? Ask your supervisor to reset it.
+          </Text>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginTop: space.md }}>
+            <ShieldCheck size={14} color="#737373" />
+            <Text style={type.small}>Reports are encrypted and every access is logged.</Text>
+          </View>
+        </>
+      )}
+
+      {demo.length > 0 && !picking ? (
         <View style={{ marginTop: space.xxl }}>
           <Text style={[type.heading, { marginBottom: space.xs }]}>Demo accounts</Text>
           <Text style={[type.hint, { marginBottom: space.md }]}>Every person and client here is made up. Tap one to sign in.</Text>

@@ -16,7 +16,7 @@ import { SignInScreen } from "./screens/SignInScreen";
 import { StaffMemberScreen } from "./screens/StaffMemberScreen";
 import { StaffScreen } from "./screens/StaffScreen";
 import { color, font } from "./theme";
-import { Loading } from "./ui";
+import { HeaderTitle, Loading } from "./ui";
 
 export type Routes = {
   Reports: undefined;
@@ -58,6 +58,8 @@ export function RootNavigator() {
     headerStyle: { backgroundColor: color.surface },
     headerShadowVisible: true,
     headerBackTitle: "Back",
+    // Every screen names the house signed in to, for staff who cover more than one.
+    headerTitle: ({ children }: { children: string }) => <HeaderTitle title={children} house={state.me.house_name} />,
   };
 
   if (state.me.role === "supervisor") {

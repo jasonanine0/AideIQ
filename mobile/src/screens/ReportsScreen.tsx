@@ -67,7 +67,7 @@ export function ReportsScreen({ navigation }: NativeStackScreenProps<Routes, "Re
         }
       >
         <View style={{ width: "100%", maxWidth: 560, alignSelf: "center" }}>
-          <AppHeader title="Incident reports" name={me.display_name} role="Direct support professional" />
+          <AppHeader title="Incident reports" name={me.display_name} role="Direct support professional" house={me.house_name} />
 
           <View style={{ marginBottom: space.xl }}>
             <Button label="New incident report" icon={FilePlus2} onPress={() => navigation.navigate("NewReport")} />
