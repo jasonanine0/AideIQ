@@ -57,6 +57,8 @@ export function guardianWarning(warnings: Warning[], audience: "staff" | "superv
 
 // Incident categories as listed in the DDD guide to Circular #14. The supervisor assigns
 // the exact code. https://nj.gov/humanservices/ddd/assets/documents/services/sc_guide_to_incident_reporting.pdf
+// INCIDENT_TYPES in api/src/reports/fields.ts is the same list (it decides what the API counts
+// by type); a test there keeps the two equal.
 export const INCIDENT_TYPES = [
   "Injury",
   "Medical",

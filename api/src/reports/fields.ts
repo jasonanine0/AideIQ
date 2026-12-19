@@ -22,6 +22,30 @@ export const INJURY_LEVELS = ["none", "minor", "moderate", "major"] as const;
 export const GUARDIAN_NOTICE_MINUTES = 120;
 export const GUARDIAN_NOTICE_METHODS = ["phone", "in_person"] as const;
 
+// The incident types staff pick from, as listed in the DDD guide to Circular #14:
+//   https://nj.gov/humanservices/ddd/assets/documents/services/sc_guide_to_incident_reporting.pdf
+// The answer itself still takes any short text, since a recording may describe the type in
+// its own words. This list decides what is counted by type (see summary.ts).
+// mobile/src/report/questions.ts carries the same list for the picker; a test keeps the two equal.
+export const INCIDENT_TYPES = [
+  "Injury",
+  "Medical",
+  "Elopement",
+  "Walk away",
+  "Restraint use",
+  "Rights violation",
+  "Danielle's Law (911 call)",
+  "Abuse (alleged)",
+  "Neglect (alleged)",
+  "Exploitation (alleged)",
+  "Sexual contact",
+  "Sexual conduct",
+  "Sexual assault (alleged)",
+  "Suicide attempt",
+  "Death",
+  "Operational",
+] as const;
+
 const text = (max: number) => z.string().trim().min(1).max(max);
 
 // Every field is optional while a report is a draft. The AI extraction step (build step 3)

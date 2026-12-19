@@ -6,6 +6,8 @@ import { issueDevToken } from "../src/auth/tokens.js";
 import { loadConfig, type Config } from "../src/config.js";
 import { migrate } from "../src/db/migrate.js";
 import { createPool, type Db } from "../src/db/pool.js";
+import { FieldCipher } from "../src/crypto.js";
+import { fillMissingSummaries } from "../src/reports/summary.js";
 import { VoiceError, type VoiceService } from "../src/voice/azure.js";
 import type { EvidenceKey, RawExtraction } from "../src/voice/extract.js";
 
@@ -531,6 +533,89 @@ describe("data protection", () => {
   });
 });
 
+describe("plain summary columns", () => {
+  type Plain = { incident_type: string | null; incident_date: string | null; ddd_code: string | null; summary_filled: boolean };
+  const plain = async (reportId: string) =>
+    (await q<Plain>(
+      "SELECT incident_type, to_char(incident_date, 'YYYY-MM-DD') AS incident_date, ddd_code, summary_filled FROM reports WHERE id = $1",
+      [reportId],
+    ))[0]!;
+
+  it("keeps the type, date and code in plain columns as the report is written", async () => {
+    const reportId = await draft({ ...COMPLETE, incident_type: "Injury" });
+    expect(await plain(reportId)).toEqual({ incident_type: "Injury", incident_date: "2026-11-04", ddd_code: null, summary_filled: true });
+
+    await request(app).patch(`/reports/${reportId}`).set("Authorization", await as(w.staff))
+      .send({ fields: { incident_type: "Medical", incident_date: "2026-11-03" } }).expect(200);
+    expect(await plain(reportId)).toMatchObject({ incident_type: "Medical", incident_date: "2026-11-03" });
+
+    await request(app).post(`/reports/${reportId}/submit`).set("Authorization", await as(w.staff)).expect(200);
+    await request(app).patch(`/reports/${reportId}`).set("Authorization", await as(w.supervisor))
+      .send({ fields: { ddd_code: "MD110" } }).expect(200);
+    expect((await plain(reportId)).ddd_code).toBe("MD110");
+  });
+
+  it("never copies a typed type into the plain column", async () => {
+    // Anything off the fixed list is free text, which could hold a name.
+    const reportId = await draft({ ...COMPLETE, incident_type: "Fall, Jane Doe hit her head" });
+    expect((await plain(reportId)).incident_type).toBe("Other");
+    const [row] = await q<{ r: string }>("SELECT row_to_json(reports)::text AS r FROM reports WHERE id = $1", [reportId]);
+    expect(row!.r).not.toContain("Jane");
+  });
+
+  it("clears the plain column when the answer is cleared", async () => {
+    const reportId = await draft();
+    await request(app).patch(`/reports/${reportId}`).set("Authorization", await as(w.staff))
+      .send({ fields: { incident_type: null, incident_date: null } }).expect(200);
+    expect(await plain(reportId)).toMatchObject({ incident_type: null, incident_date: null });
+  });
+
+  it("fills in reports saved before the columns existed, approved ones included, and nothing else", async () => {
+    const draftId = await draft({ ...COMPLETE, incident_type: "Elopement" });
+    const approvedId = await submitted();
+    await request(app).patch(`/reports/${approvedId}`).set("Authorization", await as(w.supervisor))
+      .send({ fields: { incident_type: "Injury", ddd_code: "IN114", guardian_notified_at: "2026-11-04T20:00:00Z", guardian_notified_by: "phone" } })
+      .expect(200);
+    await request(app).post(`/reports/${approvedId}/approve`).set("Authorization", await as(w.supervisor))
+      .send({ confirmed_level: "B" }).expect(200);
+
+    // Make both look like reports from before this release.
+    await db.query("ALTER TABLE reports DISABLE TRIGGER reports_locked");
+    await db.query("UPDATE reports SET incident_type = NULL, incident_date = NULL, ddd_code = NULL, summary_filled = false");
+    await db.query("ALTER TABLE reports ENABLE TRIGGER reports_locked");
+    const before = await q<{ id: string; updated_at: Date }>("SELECT id, updated_at FROM reports ORDER BY id");
+
+    const cipher = new FieldCipher(config.DATA_ENCRYPTION_KEY);
+    expect(await fillMissingSummaries(db, cipher, 1)).toBe(2);
+    expect(await plain(draftId)).toEqual({ incident_type: "Elopement", incident_date: "2026-11-04", ddd_code: null, summary_filled: true });
+    expect(await plain(approvedId)).toEqual({ incident_type: "Injury", incident_date: "2026-11-04", ddd_code: "IN114", summary_filled: true });
+    // Filling in a summary is not an edit.
+    expect(await q("SELECT id, updated_at FROM reports ORDER BY id")).toEqual(before);
+    expect(await fillMissingSummaries(db, cipher)).toBe(0);
+  });
+
+  it("still never lets an approved report change, summary or not", async () => {
+    const reportId = await submitted();
+    await request(app).patch(`/reports/${reportId}`).set("Authorization", await as(w.supervisor))
+      .send({ fields: { ddd_code: "IN114", guardian_notified_at: "2026-11-04T20:00:00Z", guardian_notified_by: "phone" } }).expect(200);
+    await request(app).post(`/reports/${reportId}/approve`).set("Authorization", await as(w.supervisor))
+      .send({ confirmed_level: "B" }).expect(200);
+
+    // Once filled, the summary is locked with the rest.
+    await expect(db.query("UPDATE reports SET ddd_code = 'IN116' WHERE id = $1", [reportId])).rejects.toThrow(/cannot be changed/);
+
+    // A report from before this release may have its summary filled once, but not alongside any other change.
+    await db.query("ALTER TABLE reports DISABLE TRIGGER reports_locked");
+    await db.query("UPDATE reports SET summary_filled = false, ddd_code = NULL WHERE id = $1", [reportId]);
+    await db.query("ALTER TABLE reports ENABLE TRIGGER reports_locked");
+    await expect(
+      db.query("UPDATE reports SET summary_filled = true, ddd_code = 'IN114', confirmed_level = 'A' WHERE id = $1", [reportId]),
+    ).rejects.toThrow(/cannot be changed/);
+    await expect(db.query("UPDATE reports SET ddd_code = 'IN114' WHERE id = $1", [reportId])).rejects.toThrow(/cannot be changed/);
+    await expect(db.query("DELETE FROM reports WHERE id = $1", [reportId])).rejects.toThrow(/cannot be changed/);
+  });
+});
+
 describe("voice recording", () => {
   // A stand in for Azure in tests only. The running app has no pretend mode.
   class StubVoice implements VoiceService {
@@ -607,6 +692,9 @@ describe("voice recording", () => {
     expect(res.body.transcript).toMatch(/tripped in the hallway/);
     expect(res.body.missing_fields).toEqual([]);
     expect(res.body.warnings).toEqual([]);
+    // The recording said "Fall", which isn't on the list, so it is counted as Other.
+    const [row] = await q("SELECT incident_type, to_char(incident_date, 'YYYY-MM-DD') AS incident_date FROM reports WHERE id = $1", [reportId]);
+    expect(row).toEqual({ incident_type: "Other", incident_date: "2026-11-04" });
   });
 
   it("keeps an answer only when its quote is really in the transcript", async () => {

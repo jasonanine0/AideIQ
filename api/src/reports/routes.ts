@@ -10,6 +10,7 @@ import { VoiceError, type VoiceService } from "../voice/azure.js";
 import { fillBlanks, toFields } from "../voice/extract.js";
 import { sendsFrom, type Version } from "./history.js";
 import { renderReportPdf } from "./pdf.js";
+import { summaryOf } from "./summary.js";
 import { INCIDENT_LEVELS, ReportFields, complianceWarnings, missingForApproval, missingForSubmit } from "./fields.js";
 
 type Evidence = Partial<Record<keyof ReportFields, string>>;
@@ -187,9 +188,11 @@ export function reportsRouter(db: Db, cipher: FieldCipher, voice: VoiceOptions =
     if (client.rowCount === 0) throw new HttpError(400, "unknown_client", "Client is not in your residence");
 
     const row = await inTx(async (tx) => {
+      const s = summaryOf(body.fields);
       const { rows } = await tx.query<ReportRow>(
-        `INSERT INTO reports (agency_id, residence_id, client_id, created_by, fields_enc, transcript_enc)
-         VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
+        `INSERT INTO reports (agency_id, residence_id, client_id, created_by, fields_enc, transcript_enc,
+                              incident_type, incident_date, ddd_code, summary_filled)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true) RETURNING *`,
         [
           user.agencyId,
           user.residenceId,
@@ -197,6 +200,9 @@ export function reportsRouter(db: Db, cipher: FieldCipher, voice: VoiceOptions =
           user.id,
           cipher.encryptJson(body.fields),
           body.transcript ? cipher.encrypt(body.transcript) : null,
+          s.incident_type,
+          s.incident_date,
+          s.ddd_code,
         ],
       );
       await audit(tx, { ...who(req), action: "report.create", reportId: rows[0]!.id });
@@ -292,10 +298,12 @@ export function reportsRouter(db: Db, cipher: FieldCipher, voice: VoiceOptions =
       for (const k of Object.keys(evidence) as (keyof ReportFields)[]) {
         if (JSON.stringify(before[k]) !== JSON.stringify(merged[k])) delete evidence[k];
       }
+      const s = summaryOf(merged);
       const { rows } = await tx.query<ReportRow>(
         `UPDATE reports SET fields_enc = $2, evidence_enc = $5,
             transcript_enc = COALESCE($3, transcript_enc),
             suggested_level = COALESCE($4, suggested_level),
+            incident_type = $6, incident_date = $7, ddd_code = $8, summary_filled = true,
             updated_at = now()
           WHERE id = $1 RETURNING *`,
         [
@@ -304,6 +312,9 @@ export function reportsRouter(db: Db, cipher: FieldCipher, voice: VoiceOptions =
           body.transcript !== undefined ? cipher.encrypt(body.transcript) : null,
           body.suggested_level ?? null,
           cipher.encryptJson(evidence),
+          s.incident_type,
+          s.incident_date,
+          s.ddd_code,
         ],
       );
       await audit(tx, { ...who(req), action: "report.edit", reportId: current.id });
@@ -342,9 +353,12 @@ export function reportsRouter(db: Db, cipher: FieldCipher, voice: VoiceOptions =
       const previous = current.transcript_enc ? cipher.decrypt(current.transcript_enc) : "";
       const evidence: Evidence = current.evidence_enc ? cipher.decryptJson<Evidence>(current.evidence_enc) : {};
       for (const key of filled) if (found.evidence[key]) evidence[key] = found.evidence[key];
+      const s = summaryOf(merged);
       const { rows } = await tx.query<ReportRow>(
         `UPDATE reports SET fields_enc = $2, transcript_enc = $3, evidence_enc = $5,
-            suggested_level = COALESCE($4, suggested_level), updated_at = now()
+            suggested_level = COALESCE($4, suggested_level),
+            incident_type = $6, incident_date = $7, ddd_code = $8, summary_filled = true,
+            updated_at = now()
           WHERE id = $1 RETURNING *`,
         [
           current.id,
@@ -352,6 +366,9 @@ export function reportsRouter(db: Db, cipher: FieldCipher, voice: VoiceOptions =
           cipher.encrypt(previous ? `${previous}\n\n${transcript}` : transcript),
           found.suggestedLevel,
           cipher.encryptJson(evidence),
+          s.incident_type,
+          s.incident_date,
+          s.ddd_code,
         ],
       );
       await audit(tx, { ...by, action: "report.record", reportId: current.id });
