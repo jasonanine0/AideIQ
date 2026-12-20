@@ -102,6 +102,18 @@ export type Client = { id: string; agency_client_id: string; initials: string };
 export type DemoUser = { id: string; display_name: string; role: Role; email: string | null };
 // What the review list polls each minute: counts and a time only, never which reports.
 export type WaitingSummary = { waiting: number; suggested_a_plus: number; suggested_a: number; latest_submitted_at: string | null };
+// The pilot numbers for the house over the last `days` days, counting each report once by its
+// first send. The minutes and share are null when nothing was sent.
+export type PilotNumbers = {
+  days: number;
+  since: string;
+  until: string;
+  sent: number;
+  average_minutes_to_send: number | null;
+  median_minutes_to_send: number | null;
+  sent_back: number;
+  sent_back_share: number | null;
+};
 export type SubmitReceipt = { id: string; status: "submitted"; submitted_at: string };
 // Includes removed accounts, so older reports still show who sent them. Only active staff can be scheduled.
 // `locked` means too many wrong passwords: no sign in until the lock runs out or a supervisor lifts it.

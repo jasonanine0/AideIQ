@@ -93,6 +93,7 @@ npm run typecheck
 | Every create, view, history view, edit, submit, return and approve is logged, and so is every shift change, every staff account added, every password reset and every unlock, naming who it was about | `audit_log`, append only by trigger |
 | Reports you may not see return 404, not 403, so their existence is never confirmed | `lockVisible` |
 | Logs never contain request bodies or report contents | `src/errors.ts` |
+| The pilot numbers are worked out from status, times and the kind of each saved send and send back, never from what a report says, and name no report or client. Reports sent before history was kept count from their latest send, and as sent back only while they are still with staff | `src/reports/pilotNumbers.ts` |
 | Only approved reports can be exported, and every export is in the audit log | `GET /reports/:id/pdf` |
 | Dev logins are refused when `NODE_ENV=production` | `src/config.ts` |
 
@@ -119,6 +120,7 @@ npm run typecheck
 | POST | `/reports` | staff | new draft `{ client_id, fields?, transcript? }` |
 | GET | `/reports?status=` | signed in | list what you are allowed to see |
 | GET | `/reports/waiting` | supervisor | `{ waiting, suggested_a_plus, suggested_a, latest_submitted_at }` for your house: counts only, no report contents, so the app can poll it each minute |
+| GET | `/reports/pilot-numbers?days=30` | supervisor | the pilot numbers for your house over the last `days` (1 to 90): `{ days, since, until, sent, average_minutes_to_send, median_minutes_to_send, sent_back, sent_back_share }`. Each report counts once, by when it was first sent; minutes run from starting the report to that first send, and `sent_back` counts reports sent back at least once. Counts and times only, from plain columns, so nothing is decrypted and it isn't in the audit log. The minutes and share are null when nothing was sent |
 | GET | `/reports/:id` | signed in | one report |
 | GET | `/reports/:id/history` | supervisor | `{ sends }`: each time staff sent the report, and for a send after a send back, the note it answers (`sent_back`), the answers staff changed since (`changed`, each `{ field, before, after }`, null for no answer) and whether the transcript changed |
 | PATCH | `/reports/:id` | owner or supervisor | merge `fields`, staff may set `transcript` |

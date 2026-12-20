@@ -5,6 +5,7 @@ import { useSession } from "./auth/session";
 import { AddStaffScreen } from "./screens/AddStaffScreen";
 import { ChangePasswordScreen } from "./screens/ChangePasswordScreen";
 import { NewReportScreen } from "./screens/NewReportScreen";
+import { PilotNumbersScreen } from "./screens/PilotNumbersScreen";
 import { ReportScreen } from "./screens/ReportScreen";
 import { ReportsScreen } from "./screens/ReportsScreen";
 import { ReviewQueueScreen } from "./screens/ReviewQueueScreen";
@@ -35,6 +36,7 @@ export type SupervisorRoutes = {
   Staff: undefined;
   AddStaff: undefined;
   StaffMember: { staff: StaffMember };
+  PilotNumbers: undefined;
   Password: undefined;
 };
 
@@ -73,6 +75,7 @@ export function RootNavigator() {
           <SupervisorStack.Screen name="Staff" component={StaffScreen} options={{ title: "Staff" }} />
           <SupervisorStack.Screen name="AddStaff" component={AddStaffScreen} options={{ title: "Add staff" }} />
           <SupervisorStack.Screen name="StaffMember" component={StaffMemberScreen} options={{ title: "Staff account" }} />
+          <SupervisorStack.Screen name="PilotNumbers" component={PilotNumbersScreen} options={{ title: "Pilot numbers" }} />
           <SupervisorStack.Screen name="Password" options={{ title: "Password" }}>
             {({ navigation }) => <ChangePasswordScreen onDone={() => navigation.goBack()} />}
           </SupervisorStack.Screen>

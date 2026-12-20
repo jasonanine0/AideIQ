@@ -1,7 +1,7 @@
 import { LOCATION_CODES, LocationDenied, locationHeaders } from "../auth/location";
 import { downloadReportPdf } from "../report/pdf";
 import { uploadRecording } from "../report/recording";
-import type { Client, DemoUser, House, Level, Login, Me, NewStaffAccount, RecordingStatus, Report, ReportFields, ReportSend, Shift, ShiftRemoval, ShiftStaff, StaffMember, SubmitReceipt, WaitingSummary } from "./types";
+import type { Client, DemoUser, House, Level, Login, Me, NewStaffAccount, PilotNumbers, RecordingStatus, Report, ReportFields, ReportSend, Shift, ShiftRemoval, ShiftStaff, StaffMember, SubmitReceipt, WaitingSummary } from "./types";
 
 export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:4000";
 
@@ -106,6 +106,7 @@ export function api(token: string) {
     unlockStaff: (id: string) => request<{ staff: StaffMember }>(`/staff/${id}/unlock`, { method: "POST", token }).then((r) => r.staff),
     history: (id: string) => request<{ sends: ReportSend[] }>(`/reports/${id}/history`, { token }).then((r) => r.sends),
     waiting: () => request<WaitingSummary>("/reports/waiting", { token }),
+    pilotNumbers: (days = 30) => request<PilotNumbers>(`/reports/pilot-numbers?days=${days}`, { token }),
     sendBack: (id: string, reason: string) => request<Report>(`/reports/${id}/return`, { method: "POST", token, body: { reason } }),
     approve: (id: string, level: Level) =>
       request<Report>(`/reports/${id}/approve`, { method: "POST", token, body: { confirmed_level: level } }),

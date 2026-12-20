@@ -10,6 +10,7 @@ import { VoiceError, type VoiceService } from "../voice/azure.js";
 import { fillBlanks, toFields } from "../voice/extract.js";
 import { sendsFrom, type Version } from "./history.js";
 import { renderReportPdf } from "./pdf.js";
+import { pilotNumbers } from "./pilotNumbers.js";
 import { summaryOf } from "./summary.js";
 import { INCIDENT_LEVELS, ReportFields, complianceWarnings, missingForApproval, missingForSubmit } from "./fields.js";
 
@@ -83,6 +84,8 @@ const PatchBody = z.object({
 const ReturnBody = z.object({ reason: z.string().trim().min(1).max(2000) }).strict();
 const ApproveBody = z.object({ confirmed_level: z.enum(INCIDENT_LEVELS) }).strict();
 const ListQuery = z.object({ status: z.enum(["draft", "submitted", "returned", "approved"]).optional() });
+// The pilot is reviewed on the last 30 days; up to a quarter back for a longer look.
+const PilotQuery = z.object({ days: z.coerce.number().int().min(1).max(90).default(30) });
 
 function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
@@ -243,6 +246,13 @@ export function reportsRouter(db: Db, cipher: FieldCipher, voice: VoiceOptions =
       [req.user!.residenceId],
     );
     res.json(rows[0]);
+  });
+
+  // The pilot numbers for the supervisor's house: time from start to send, and how often
+  // reports are sent back. Counts and times only, so like /waiting it isn't in the audit log.
+  router.get("/pilot-numbers", requireRole("supervisor"), async (req, res) => {
+    const { days } = parse(PilotQuery, req.query);
+    res.json(await pilotNumbers(db, req.user!.residenceId, days, voice.now?.() ?? new Date()));
   });
 
   router.get("/:id", async (req, res) => {

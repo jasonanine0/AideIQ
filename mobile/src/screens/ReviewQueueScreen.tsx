@@ -13,6 +13,7 @@ import { useEvery } from "../review/useEvery";
 import { color, space, type } from "../theme";
 import { BellRing, ClipboardCheck, ClipboardList, KeyRound, LogOut, Undo2 } from "lucide-react-native";
 import { HouseLocationCard } from "./HouseLocationCard";
+import { PilotNumbersCard } from "./PilotNumbersCard";
 import { ShiftsCard } from "./ShiftsCard";
 import { StaffCard } from "./StaffCard";
 import { AppHeader, Badge, Button, List, Notice, Row, Stat } from "../ui";
@@ -220,6 +221,7 @@ export function ReviewQueueScreen({ navigation }: NativeStackScreenProps<Supervi
 
           {reports ? <ShiftsCard /> : null}
           {reports ? <StaffCard /> : null}
+          {reports ? <PilotNumbersCard /> : null}
           {reports ? <HouseLocationCard /> : null}
 
           <View style={{ flexDirection: "row", gap: space.sm, marginTop: space.sm }}>

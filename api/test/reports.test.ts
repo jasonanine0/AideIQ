@@ -435,6 +435,95 @@ describe("waiting count", () => {
   });
 });
 
+describe("pilot numbers", () => {
+  const numbers = async (userId = w.supervisor, query = "") =>
+    request(app).get(`/reports/pilot-numbers${query}`).set("Authorization", await as(userId));
+  const startedAgo = (reportId: string, minutes: number) =>
+    db.query("UPDATE reports SET created_at = now() - make_interval(mins => $2) WHERE id = $1", [reportId, minutes]);
+  // A send or send back from before the test, copied from the report as it stands.
+  const keptAgo = (reportId: string, kind: "sent" | "returned", minutes: number) =>
+    db.query(
+      `INSERT INTO report_versions (report_id, kind, by_user, at, fields_enc, reason_enc)
+       SELECT id, $2::report_version_kind, created_by, now() - make_interval(mins => $3), fields_enc,
+              CASE WHEN $2 = 'returned' THEN fields_enc END
+         FROM reports WHERE id = $1`,
+      [reportId, kind, minutes],
+    );
+
+  it("has nothing to say before anything is sent", async () => {
+    await draft();
+    const res = await numbers();
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      days: 30, sent: 0, average_minutes_to_send: null, median_minutes_to_send: null, sent_back: 0, sent_back_share: null,
+    });
+  });
+
+  it("averages minutes from start to send over reports sent in the house, with the middle value", async () => {
+    const staff = await as(w.staff);
+    for (const minutes of [10, 20, 90]) {
+      const reportId = await draft();
+      await startedAgo(reportId, minutes);
+      await request(app).post(`/reports/${reportId}/submit`).set("Authorization", staff).expect(200);
+    }
+    await startedAgo(await draft(), 500); // never sent, so not counted
+
+    const { body } = await numbers();
+    expect(body).toMatchObject({ sent: 3, average_minutes_to_send: 40, median_minutes_to_send: 20, sent_back: 0, sent_back_share: 0 });
+    expect((await numbers(w.otherSupervisor)).body.sent).toBe(0);
+  });
+
+  it("counts a report sent back once however often, and times it to its first send", async () => {
+    const reportId = await draft();
+    await startedAgo(reportId, 60);
+    await keptAgo(reportId, "sent", 50);
+    await keptAgo(reportId, "returned", 40);
+    await keptAgo(reportId, "sent", 30);
+    await keptAgo(reportId, "returned", 20);
+    await keptAgo(reportId, "sent", 5);
+    await db.query("UPDATE reports SET status = 'submitted', submitted_at = now() - interval '5 minutes' WHERE id = $1", [reportId]);
+    await submitted(); // sent straight through
+
+    const { body } = await numbers();
+    expect(body).toMatchObject({ sent: 2, sent_back: 1, sent_back_share: 0.5 });
+    // 10 minutes for the sent back one, about none for the other.
+    expect(body.average_minutes_to_send).toBe(5);
+  });
+
+  it("goes by when a report was first sent, over the days asked for", async () => {
+    const old = await draft();
+    await startedAgo(old, 40 * 24 * 60 + 30);
+    await keptAgo(old, "sent", 40 * 24 * 60);
+    await keptAgo(old, "returned", 2 * 24 * 60);
+    await keptAgo(old, "sent", 24 * 60);
+    await db.query("UPDATE reports SET status = 'submitted', submitted_at = now() - interval '1 day' WHERE id = $1", [old]);
+    await submitted();
+
+    expect((await numbers()).body).toMatchObject({ sent: 1, sent_back: 0 });
+    expect((await numbers(w.supervisor, "?days=60")).body).toMatchObject({ days: 60, sent: 2, sent_back: 1, median_minutes_to_send: 15 });
+  });
+
+  it("uses the send time on reports sent before history was kept", async () => {
+    const reportId = await draft();
+    await db.query(
+      `UPDATE reports SET status = 'returned', created_at = now() - interval '3 hours', submitted_at = now() - interval '2 hours'
+        WHERE id = $1`,
+      [reportId],
+    );
+    expect((await numbers()).body).toMatchObject({ sent: 1, average_minutes_to_send: 60, sent_back: 1, sent_back_share: 1 });
+  });
+
+  it("is for supervisors only, takes 1 to 90 days, and leaves no trace in the audit log", async () => {
+    await submitted();
+    expect((await numbers(w.staff)).status).toBe(403);
+    expect((await numbers(w.supervisor, "?days=0")).status).toBe(400);
+    expect((await numbers(w.supervisor, "?days=91")).status).toBe(400);
+    const before = (await q("SELECT 1 FROM audit_log")).length;
+    await numbers();
+    expect((await q("SELECT 1 FROM audit_log")).length).toBe(before);
+  });
+});
+
 describe("house location", () => {
   const AT_HOUSE = "40.7960,-74.3150,15";
   const AT_HOME = "40.7357,-74.1724,10";
