@@ -6,7 +6,6 @@ Rules for every item: it must change real behaviour or real docs, come with test
 
 ## Up next
 
-- [ ] Pilot numbers screen for supervisors: average minutes from report start to send, and how often reports are sent back, for the last 30 days.
 - [ ] Time handling: send dates and times as typed and convert on the server only, with tests for a phone set to another time zone.
 - [ ] Structured logs (JSON lines with a request id) with no client details, and a test that proves report text never reaches the log.
 - [ ] Audit log viewer for supervisors: who opened, edited, approved or exported each report.
@@ -20,6 +19,7 @@ Rules for every item: it must change real behaviour or real docs, come with test
 
 ## Done
 
+- [x] Pilot numbers screen for supervisors: average and middle minutes from report start to first send, and the share of reports sent back at least once, for the last 30 or 90 days (`GET /reports/pilot-numbers`, a card on the review list and its own screen, with a browser test). (2026-12-20, 030170e)
 - [x] Plain columns for non identifying fields: incident type (only from the fixed list, anything else counted as Other), incident date and Circular #14 code are written with every report and filled in for older reports at start up; house, status, levels and times were already plain. (2026-12-19, f398c15)
 - [x] Staff who work in more than one house, part 3: on the phone, ask which house after the password when there is more than one, show the house name on every screen, with a browser test. (2026-12-18, 86d3f9b)
 - [x] Staff who work in more than one house, part 2: a shift names its house, sign in to a house needs a shift there, and a supervisor can schedule staff linked to their house (API and app). (2026-12-17, a4f4624)
