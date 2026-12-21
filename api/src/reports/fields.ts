@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { houseInstantOrLater, typedOrInstant } from "../houseTime.js";
 import { dddCode } from "./dddCodes.js";
 
 // Sources (checked 2026-11-05):
@@ -69,10 +70,11 @@ export const ReportFields = z
     medical_attention: z.boolean(),
     // Danielle's Law: 911 must be called in a life threatening emergency.
     called_911: z.boolean(),
-    guardian_notified_at: z.iso.datetime(),
+    // Sent as typed on the house clock ("2026-12-21T14:30") and stored as a UTC instant.
+    guardian_notified_at: typedOrInstant(false),
     guardian_notified_by: z.enum(GUARDIAN_NOTICE_METHODS),
     law_enforcement_notified: z.boolean(),
-    notifications: z.array(z.object({ who: text(200), at: z.iso.datetime() })).max(20),
+    notifications: z.array(z.object({ who: text(200), at: typedOrInstant(false) })).max(20),
     witnesses: z.array(text(200)).max(20),
   })
   .partial()
@@ -112,16 +114,9 @@ export function missingForApproval(fields: ReportFields): (keyof ReportFields)[]
   return missing;
 }
 
-// Incident date and time are entered as New Jersey local time.
+// Incident date and time are kept as typed, on the house clock. See src/houseTime.ts.
 export function incidentInstant(date: string, time: string): Date {
-  const asUtc = new Date(`${date}T${time}:00Z`);
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/New_York", hourCycle: "h23",
-    year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
-  }).formatToParts(asUtc);
-  const get = (t: string) => Number(parts.find((p) => p.type === t)!.value);
-  const shownAsLocal = Date.UTC(get("year"), get("month") - 1, get("day"), get("hour"), get("minute"));
-  return new Date(asUtc.getTime() - (shownAsLocal - asUtc.getTime()));
+  return houseInstantOrLater(date, time);
 }
 
 export type ComplianceWarning = "guardian_notice_over_2_hours" | "guardian_not_yet_notified";

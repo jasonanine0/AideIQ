@@ -590,6 +590,31 @@ describe("guardian notification (Komninos' Law, two hours)", () => {
     expect(res.body.warnings).toContain("guardian_not_yet_notified");
   });
 
+  it("takes the guardian call as typed on the house clock and stores it as an instant", async () => {
+    // The phone sends what staff typed, with no zone, so a phone set to another zone can't move it.
+    const reportId = await draft({ ...COMPLETE, guardian_notified_at: "2026-11-04T16:20", guardian_notified_by: "phone" });
+    const res = await request(app).get(`/reports/${reportId}`).set("Authorization", await as(w.staff));
+    expect(res.body.fields.guardian_notified_at).toBe("2026-11-04T21:20:00.000Z");
+    expect(res.body.warnings).toEqual([]);
+
+    const late = await request(app)
+      .patch(`/reports/${reportId}`)
+      .set("Authorization", await as(w.staff))
+      .send({ fields: { guardian_notified_at: "2026-11-04T16:31" } });
+    expect(late.status).toBe(200);
+    expect(late.body.fields.guardian_notified_at).toBe("2026-11-04T21:31:00.000Z");
+    expect(late.body.warnings).toEqual(["guardian_notice_over_2_hours"]);
+  });
+
+  it("refuses a guardian call at a time the clocks skipped", async () => {
+    const reportId = await draft();
+    const res = await request(app)
+      .patch(`/reports/${reportId}`)
+      .set("Authorization", await as(w.staff))
+      .send({ fields: { guardian_notified_at: "2026-03-08T02:30" } });
+    expect(res.status).toBe(400);
+  });
+
   it("handles daylight saving time", async () => {
     const { incidentInstant } = await import("../src/reports/fields.js");
     expect(incidentInstant("2026-07-01", "14:30").toISOString()).toBe("2026-07-01T18:30:00.000Z");

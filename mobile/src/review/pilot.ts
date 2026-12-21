@@ -1,4 +1,5 @@
 import type { PilotNumbers } from "../api/types";
+import { HOUSE_TIME_ZONE } from "../houseTime";
 
 // The pilot numbers in plain words, for the card on the review list and its screen.
 
@@ -47,6 +48,6 @@ export function pilotSummary(n: PilotNumbers): string {
 
 // What the numbers on the screen are drawn from, with the dates so a printout makes sense later.
 export function pilotBasis(n: PilotNumbers): string {
-  const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: HOUSE_TIME_ZONE });
   return `From ${reports(n.sent)} first sent between ${day(n.since)} and ${day(n.until)}.`;
 }

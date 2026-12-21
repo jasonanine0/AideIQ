@@ -1,5 +1,6 @@
 import { TranscriptIndex } from "./evidence.js";
 import { INCIDENT_LEVELS, INJURY_LEVELS, GUARDIAN_NOTICE_METHODS, ReportFields, incidentInstant } from "../reports/fields.js";
+import { HOUSE_TIME_ZONE } from "../houseTime.js";
 
 // What the language model is asked to return. Every key is present and null when the
 // recording did not say it, because strict structured output has no optional keys.
@@ -71,7 +72,7 @@ export const EXTRACTION_SCHEMA = {
 
 export function extractionPrompt(now: Date): string {
   const local = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/New_York", hourCycle: "h23",
+    timeZone: HOUSE_TIME_ZONE, hourCycle: "h23",
     year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", weekday: "long",
   }).format(now);
   return [
@@ -178,5 +179,5 @@ export function fillBlanks(current: ReportFields, found: ReportFields): { merged
 }
 
 function localDate(now: Date): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(now);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: HOUSE_TIME_ZONE }).format(now);
 }

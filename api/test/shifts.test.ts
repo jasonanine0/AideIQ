@@ -6,6 +6,7 @@ import { issueDevToken } from "../src/auth/tokens.js";
 import { loadConfig } from "../src/config.js";
 import { migrate } from "../src/db/migrate.js";
 import { createPool, type Db } from "../src/db/pool.js";
+import { houseInstant, onHouseClock } from "../src/houseTime.js";
 import { MAX_DAYS_AHEAD, shiftProblem } from "../src/shifts/routes.js";
 
 // Its own database schema, so it can run beside the other API tests.
@@ -146,8 +147,27 @@ describe("supervisor shift screen", () => {
     expect(backwards.status).toBe(400);
     expect(backwards.body.error).toMatchObject({ code: "invalid_shift", message: "The shift has to end after it starts." });
 
-    const noZone = await add({ user_id: w.staff, starts_at: "2026-12-07T07:00:00", ends_at: "2026-12-07T15:00:00" });
-    expect(noZone.status).toBe(400);
+    // A time with no zone is read as typed on the house clock, but only in the one plain form the
+    // app sends. Anything else without a zone is too easy to misread.
+    const withSeconds = await add({ user_id: w.staff, starts_at: "2026-12-07T07:00:00", ends_at: "2026-12-07T15:00:00" });
+    expect(withSeconds.status).toBe(400);
+    const skipped = await add({ user_id: w.staff, starts_at: "2026-03-08T02:30", ends_at: "2026-03-08T10:00" });
+    expect(skipped.status).toBe(400);
+    expect(skipped.body.error.details[0].message).toBe("that time doesn't exist on a New Jersey clock");
+  });
+
+  it("takes times as typed on the house clock, with an overnight ending the next day", async () => {
+    const day = onHouseClock(new Date(Date.now() + 24 * HOUR)).date;
+    const next = new Date(Date.parse(`${day}T00:00:00Z`) + 24 * HOUR).toISOString().slice(0, 10);
+    const res = await add({ user_id: w.staff, starts_at: `${day}T23:00`, ends_at: `${next}T07:00` });
+    expect(res.status).toBe(201);
+    expect(res.body.starts_at).toBe(houseInstant(day, "23:00")!.toISOString());
+    expect(onHouseClock(new Date(res.body.starts_at))).toEqual({ date: day, time: "23:00" });
+    expect(onHouseClock(new Date(res.body.ends_at))).toEqual({ date: next, time: "07:00" });
+
+    const later = await change(res.body.id, { ends_at: `${next}T08:30` });
+    expect(later.status).toBe(200);
+    expect(onHouseClock(new Date(later.body.ends_at))).toEqual({ date: next, time: "08:30" });
   });
 
   it("refuses a shift that overlaps another for the same person, and says which", async () => {

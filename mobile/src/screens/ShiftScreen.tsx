@@ -5,6 +5,7 @@ import { Text, View } from "react-native";
 import { ApiError } from "../api/client";
 import type { Shift, ShiftStaff } from "../api/types";
 import { useSignedIn } from "../auth/session";
+import { addDays } from "../houseTime";
 import type { SupervisorRoutes } from "../navigation";
 import { isDate, localDate, normalizeTime } from "../report/questions";
 import { COMMON_SHIFTS, dayLabel, onNow, shiftHours, shiftRange, splitShift } from "../shifts/times";
@@ -12,11 +13,7 @@ import { accessNote, whoLabel } from "../shifts/who";
 import { color, space, type } from "../theme";
 import { Button, Choice, Field, Input, Notice, Screen, Title } from "../ui";
 
-const tomorrow = () => {
-  const d = new Date();
-  d.setDate(d.getDate() + 1);
-  return localDate(d);
-};
+const tomorrow = () => addDays(localDate(), 1);
 
 // Add a shift, or change or remove one. A shift is what lets a staff member sign in, so
 // the screen says plainly what each button does to their access.

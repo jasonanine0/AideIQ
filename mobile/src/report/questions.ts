@@ -1,4 +1,5 @@
 import type { FieldKey, InjuryLevel, ReportFields, Warning } from "../api/types";
+import { addDays, formatWall, onHouseClock, wallOf } from "../houseTime";
 
 // The plain question staff see for each field. Written the way a supervisor would ask it.
 export const QUESTIONS: Record<FieldKey, string> = {
@@ -99,11 +100,11 @@ export function stillNeeded(f: ReportFields): FieldKey[] {
   return out;
 }
 
-// Local date and time helpers. Incident times are entered as the time on the wall clock.
-const pad = (n: number) => String(n).padStart(2, "0");
-export const localDate = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-export const localTime = (d = new Date()) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-export const yesterday = () => localDate(new Date(Date.now() - 86_400_000));
+// Date and time helpers. Every time is on the house clock (see src/houseTime.ts), so "Today" and
+// "Now" mean the same at the house whatever zone the phone is set to.
+export const localDate = (d = new Date()) => onHouseClock(d).date;
+export const localTime = (d = new Date()) => onHouseClock(d).time;
+export const yesterday = () => addDays(localDate(), -1);
 
 export const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
 export const isTime = (s: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
@@ -116,15 +117,7 @@ export function normalizeTime(raw: string): string | null {
   return isTime(t) ? t : null;
 }
 
-export function toIso(date: string, time: string): string {
-  return new Date(`${date}T${time}:00`).toISOString();
-}
-
-export function splitIso(iso: string): { date: string; time: string } {
-  const d = new Date(iso);
-  return { date: localDate(d), time: localTime(d) };
-}
-
-export function formatWhen(iso: string): string {
-  return new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+// "Nov 4, 3:10 PM" on the house clock, for an instant from the API or a typed time.
+export function formatWhen(value: string): string {
+  return formatWall(wallOf(value), { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }

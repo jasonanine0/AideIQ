@@ -5,6 +5,7 @@ import { audit } from "../audit.js";
 import type { AuthUser } from "../auth/middleware.js";
 import { inTransaction, type Db } from "../db/pool.js";
 import { HttpError, notFound } from "../errors.js";
+import { typedOrInstant } from "../houseTime.js";
 
 // A double is 16 hours and an overnight with a sleep shift can reach 24. Anything longer is
 // almost certainly a typo, and it would leave the app open to that person for days.
@@ -15,7 +16,9 @@ export const MAX_DAYS_AHEAD = 90;
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
-const When = z.iso.datetime({ offset: true });
+// Times come as typed on the house clock ("2026-12-21T23:00"), or as an instant with an offset.
+// An overnight's end is sent with the next day's date, so the API never has to guess it.
+const When = typedOrInstant(true);
 const AddBody = z.object({ user_id: z.uuid(), starts_at: When, ends_at: When }).strict();
 const ChangeBody = z.object({ starts_at: When.optional(), ends_at: When.optional() }).strict();
 const ListQuery = z.object({ days: z.coerce.number().int().min(1).max(MAX_DAYS_AHEAD).default(14) });

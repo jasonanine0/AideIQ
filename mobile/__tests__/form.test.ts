@@ -1,6 +1,7 @@
 import { formatDuration } from "../src/report/duration";
 import { diff } from "../src/report/diff";
-import { guardianWarning, normalizeTime, splitIso, stillNeeded, toIso } from "../src/report/questions";
+import { typed, wallOf } from "../src/houseTime";
+import { guardianWarning, normalizeTime, stillNeeded } from "../src/report/questions";
 
 describe("normalizeTime", () => {
   it.each([
@@ -37,7 +38,10 @@ describe("stillNeeded", () => {
 });
 
 describe("guardian time", () => {
-  it("round trips a local date and time", () => expect(splitIso(toIso("2026-11-04", "15:10"))).toEqual({ date: "2026-11-04", time: "15:10" }));
+  it("round trips a typed date and time", () => expect(wallOf(typed("2026-11-04", "15:10"))).toEqual({ date: "2026-11-04", time: "15:10" }));
+
+  it("reads a saved instant on the house clock", () =>
+    expect(wallOf("2026-11-04T20:10:00.000Z")).toEqual({ date: "2026-11-04", time: "15:10" }));
 });
 
 describe("diff", () => {

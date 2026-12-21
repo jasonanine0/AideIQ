@@ -7,7 +7,8 @@ import type { FieldKey, Report, ReportFields } from "../api/types";
 import { useSignedIn } from "../auth/session";
 import { deviceStoreLasts } from "../auth/storage";
 import type { Routes } from "../navigation";
-import { INCIDENT_TYPES, QUESTIONS, guardianWarning, localDate, splitIso, stillNeeded, toIso } from "../report/questions";
+import { INCIDENT_TYPES, QUESTIONS, guardianWarning, localDate, stillNeeded } from "../report/questions";
+import { HOUSE_TIME_ZONE, typed, wallOf } from "../houseTime";
 import { RecordPanel } from "../report/RecordPanel";
 import { withUnsaved, type RecordingResult } from "../report/processing";
 import { WhenInput } from "../report/WhenInput";
@@ -184,7 +185,7 @@ export function ReportScreen({ navigation, route }: NativeStackScreenProps<Route
 
   const needed = new Set(stillNeeded(fields));
   const show = (k: FieldKey) => triedToSend && needed.has(k);
-  const guardianWhen = fields.guardian_notified_at ? splitIso(fields.guardian_notified_at) : undefined;
+  const guardianWhen = fields.guardian_notified_at ? wallOf(fields.guardian_notified_at) : undefined;
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: color.canvas }} edges={["bottom", "left", "right"]}>
@@ -353,7 +354,7 @@ export function ReportScreen({ navigation, route }: NativeStackScreenProps<Route
                     if (date) setGuardianDate(date);
                     const d = date ?? guardianDate ?? guardianWhen?.date ?? fields.incident_date ?? localDate();
                     const t = time ?? guardianWhen?.time;
-                    if (t) update({ guardian_notified_at: toIso(d, t) });
+                    if (t) update({ guardian_notified_at: typed(d, t) });
                   }}
                 />
               </>
@@ -375,7 +376,7 @@ export function ReportScreen({ navigation, route }: NativeStackScreenProps<Route
               {save.kind === "saving"
                 ? "Saving…"
                 : save.kind === "saved"
-                  ? `Saved ${save.at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`
+                  ? `Saved ${save.at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: HOUSE_TIME_ZONE })}`
                   : save.kind === "failed" || save.kind === "waiting"
                     ? save.message
                     : ""}

@@ -1,6 +1,7 @@
 import PDFDocument from "pdfkit";
 import { dddCode } from "./dddCodes.js";
 import { complianceWarnings, type ReportFields } from "./fields.js";
+import { HOUSE_TIME_ZONE } from "../houseTime.js";
 
 export type PdfInput = {
   reportId: string;
@@ -37,7 +38,7 @@ function clean(text: string): string {
 
 const nj = (d: Date, withTime = true) =>
   new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/New_York",
+    timeZone: HOUSE_TIME_ZONE,
     month: "short", day: "numeric", year: "numeric",
     ...(withTime ? { hour: "numeric", minute: "2-digit" } : {}),
   }).format(d);

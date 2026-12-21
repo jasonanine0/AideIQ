@@ -6,6 +6,7 @@ import { requireRole, type AuthUser } from "../auth/middleware.js";
 import type { FieldCipher } from "../crypto.js";
 import { inTransaction, type Db } from "../db/pool.js";
 import { HttpError, notFound } from "../errors.js";
+import { HOUSE_TIME_ZONE } from "../houseTime.js";
 import { VoiceError, type VoiceService } from "../voice/azure.js";
 import { fillBlanks, toFields } from "../voice/extract.js";
 import { sendsFrom, type Version } from "./history.js";
@@ -594,7 +595,7 @@ export function reportsRouter(db: Db, cipher: FieldCipher, voice: VoiceOptions =
       approvedAt: row.approved_at!,
     });
     // Named by agency client ID and date only, never initials, since file names end up in places reports don't.
-    const day = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(row.approved_at!);
+    const day = new Intl.DateTimeFormat("en-CA", { timeZone: HOUSE_TIME_ZONE }).format(row.approved_at!);
     const safeId = names.agency_client_id.replace(/[^A-Za-z0-9_-]/g, "");
     res.set({
       "Content-Type": "application/pdf",

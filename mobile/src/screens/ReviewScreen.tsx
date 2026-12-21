@@ -6,7 +6,8 @@ import { ApiError } from "../api/client";
 import type { FieldKey, Level, NoticeMethod, Report, ReportFields, ReportSend } from "../api/types";
 import { useSignedIn } from "../auth/session";
 import type { SupervisorRoutes } from "../navigation";
-import { INJURY_TEXT, QUESTIONS, guardianWarning, formatWhen, localDate, toIso } from "../report/questions";
+import { INJURY_TEXT, QUESTIONS, guardianWarning, formatWhen, localDate } from "../report/questions";
+import { typed } from "../houseTime";
 import { WhenInput } from "../report/WhenInput";
 import { Check, ClipboardCheck, FileDown, FileText, HeartPulse, MapPin, Phone, Undo2 } from "lucide-react-native";
 import { color, space, type } from "../theme";
@@ -23,8 +24,8 @@ const LEVEL_HELP: Record<Level, string> = {
 };
 
 const yesNo = (v?: boolean) => (v === undefined ? undefined : v ? "Yes" : "No");
-const when = (date?: string, time?: string) =>
-  date && time ? formatWhen(new Date(`${date}T${time}:00`).toISOString()) : date ?? undefined;
+// Incident times are kept as typed, so they are shown as typed, never moved by a zone.
+const when = (date?: string, time?: string) => (date && time ? formatWhen(typed(date, time)) : date ?? undefined);
 
 type Outcome = { kind: "approved"; level: Level } | { kind: "returned" };
 
@@ -102,7 +103,7 @@ export function ReviewScreen({ navigation, route }: NativeStackScreenProps<Super
 
   // Recorded only once both how and when are known, since the API stores them together.
   const saveGuardian = async (by?: NoticeMethod, date?: string, time?: string) => {
-    if (by && date && time) await save({ guardian_notified_by: by, guardian_notified_at: toIso(date, time) });
+    if (by && date && time) await save({ guardian_notified_by: by, guardian_notified_at: typed(date, time) });
   };
 
   const approve = async () => {
