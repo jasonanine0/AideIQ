@@ -6,7 +6,6 @@ Rules for every item: it must change real behaviour or real docs, come with test
 
 ## Up next
 
-- [ ] Structured logs (JSON lines with a request id) with no client details, and a test that proves report text never reaches the log.
 - [ ] Audit log viewer for supervisors: who opened, edited, approved or exported each report.
 - [ ] Retention setting: delete reports older than the agency's chosen period, with a dry run mode first.
 - [ ] EAS build configuration for TestFlight and Google Play internal testing, with the steps in the mobile README.
@@ -18,6 +17,7 @@ Rules for every item: it must change real behaviour or real docs, come with test
 
 ## Done
 
+- [x] Structured logs: one JSON line per event with a request id (`X-Request-Id`), the route as written instead of the address, and errors by name and code only, never their message (`src/log.ts`). A test takes a report from sign in to PDF, recordings that fail included, and fails if anything typed or said reaches the log or the console. (2026-12-22, 69d94ff)
 - [x] Time handling: the phone sends shift times and the guardian call as typed (`2026-12-21T14:30`, no zone) and only the API turns them into instants, on a New Jersey clock (`src/houseTime.ts`); Today, Now and every time shown on the phone are New Jersey time too. Tested with the phone on four zones, the server on another, and a browser test on Kolkata time. (2026-12-21, e3d1eba)
 - [x] Pilot numbers screen for supervisors: average and middle minutes from report start to first send, and the share of reports sent back at least once, for the last 30 or 90 days (`GET /reports/pilot-numbers`, a card on the review list and its own screen, with a browser test). (2026-12-20, 030170e)
 - [x] Plain columns for non identifying fields: incident type (only from the fixed list, anything else counted as Other), incident date and Circular #14 code are written with every report and filled in for older reports at start up; house, status, levels and times were already plain. (2026-12-19, f398c15)
