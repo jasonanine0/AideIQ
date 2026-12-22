@@ -7,6 +7,7 @@ import type { FieldCipher } from "../crypto.js";
 import { inTransaction, type Db } from "../db/pool.js";
 import { HttpError, notFound } from "../errors.js";
 import { HOUSE_TIME_ZONE } from "../houseTime.js";
+import { errorName, log } from "../log.js";
 import { VoiceError, type VoiceService } from "../voice/azure.js";
 import { fillBlanks, toFields } from "../voice/extract.js";
 import { sendsFrom, type Version } from "./history.js";
@@ -338,6 +339,7 @@ export function reportsRouter(db: Db, cipher: FieldCipher, voice: VoiceOptions =
   // HttpError and leaves the report exactly as it was if anything fails.
   async function applyRecording(
     user: AuthUser, by: { userId: string; ip?: string }, reportId: string, audio: Buffer, contentType: string,
+    requestId: string | undefined,
   ): Promise<{ row: ReportRow; filled: (keyof ReportFields)[] }> {
     const service = voice.service!;
     const now = voice.now?.() ?? new Date();
@@ -349,13 +351,20 @@ export function reportsRouter(db: Db, cipher: FieldCipher, voice: VoiceOptions =
       found = toFields(await service.extract(transcript, now), now, transcript);
     } catch (err) {
       if (err instanceof VoiceError) {
-        console.error(`[voice] ${err.stage} failed: ${err.message}`);
+        // The message is one of the fixed ones in voice/azure.ts: a status or an error's name,
+        // never what Azure sent back, which could quote the recording.
+        log("error", "voice_failed", { request_id: requestId, report_id: reportId, stage: err.stage, reason: err.message });
         throw new HttpError(502, "voice_failed", RECORDING_ERRORS.voice_failed, { stage: err.stage });
       }
       throw err;
     }
-    if (found.rejected.length) console.warn(`[voice] dropped invalid values for: ${found.rejected.join(", ")}`);
-    if (found.unsupported.length) console.warn(`[voice] dropped answers without a matching quote: ${found.unsupported.join(", ")}`);
+    // Which questions, never the values or quotes that were dropped.
+    if (found.rejected.length) {
+      log("warn", "voice_dropped_invalid", { request_id: requestId, report_id: reportId, questions: found.rejected.join(",") });
+    }
+    if (found.unsupported.length) {
+      log("warn", "voice_dropped_unquoted", { request_id: requestId, report_id: reportId, questions: found.unsupported.join(",") });
+    }
 
     return inTx(async (tx) => {
       const current = await lockVisible(tx, user, reportId);
@@ -419,7 +428,7 @@ export function reportsRouter(db: Db, cipher: FieldCipher, voice: VoiceOptions =
       });
 
       if (!/\brespond-async\b/i.test(req.get("prefer") ?? "")) {
-        const { row, filled } = await applyRecording(user, who(req), reportId, audio, contentType);
+        const { row, filled } = await applyRecording(user, who(req), reportId, audio, contentType, req.requestId);
         res.json({ ...present(row), filled_from_recording: filled });
         return;
       }
@@ -435,7 +444,7 @@ export function reportsRouter(db: Db, cipher: FieldCipher, voice: VoiceOptions =
 
       // Nothing waits on this, so every failure is caught and kept as a code for the app.
       // Only the code and stage are kept, never anything from the recording.
-      void applyRecording(user, who(req), reportId, audio, contentType)
+      void applyRecording(user, who(req), reportId, audio, contentType, req.requestId)
         .then(({ filled }) => db.query(
           "UPDATE recordings SET status = 'done', filled = $2, finished_at = now() WHERE id = $1 AND status = 'processing'",
           [recordingId, filled],
@@ -445,14 +454,20 @@ export function reportsRouter(db: Db, cipher: FieldCipher, voice: VoiceOptions =
           const code = !(err instanceof HttpError) ? "internal"
             : err.code === "not_found" ? "not_editable"
             : isRecordingError(err.code) ? err.code : "internal";
-          if (code === "internal") console.error(`[voice] background recording failed: ${(err as Error)?.name ?? "Error"}`);
+          if (code === "internal") {
+            log("error", "recording_failed", {
+              request_id: req.requestId, report_id: reportId, recording_id: recordingId, error: errorName(err),
+            });
+          }
           const stage = err instanceof HttpError ? (err.details as { stage?: string } | undefined)?.stage ?? null : null;
           return db.query(
             "UPDATE recordings SET status = 'failed', error_code = $2, error_stage = $3, finished_at = now() WHERE id = $1 AND status = 'processing'",
             [recordingId, code, stage],
           );
         })
-        .catch((err: unknown) => console.error(`[voice] could not save a recording's outcome: ${(err as Error)?.name ?? "Error"}`));
+        .catch((err: unknown) => log("error", "recording_outcome_not_saved", {
+          request_id: req.requestId, report_id: reportId, recording_id: recordingId, error: errorName(err),
+        }));
     },
   );
 

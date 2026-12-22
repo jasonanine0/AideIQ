@@ -11,6 +11,7 @@ import { FieldCipher } from "./crypto.js";
 import type { Db } from "./db/pool.js";
 import { HttpError, errorHandler } from "./errors.js";
 import { audit } from "./audit.js";
+import { requestLog } from "./log.js";
 import { reportsRouter } from "./reports/routes.js";
 import { shiftsRouter } from "./shifts/routes.js";
 import { housesFor } from "./staff/houses.js";
@@ -30,10 +31,13 @@ export function createApp(
 
   app.set("trust proxy", 1);
   app.disable("x-powered-by");
+  // First, so every request gets an id and a log line, even one refused further down.
+  app.use(requestLog);
   app.use(helmet());
   // Only listed origins. The mobile app does not send an Origin header, so it is unaffected.
-  // Content-Disposition is exposed so a browser can name a downloaded PDF properly.
-  app.use(cors({ origin: origins, credentials: false, exposedHeaders: ["Content-Disposition"] }));
+  // Content-Disposition is exposed so a browser can name a downloaded PDF properly, and
+  // X-Request-Id so the web app can read it the way the phone can.
+  app.use(cors({ origin: origins, credentials: false, exposedHeaders: ["Content-Disposition", "X-Request-Id"] }));
   app.use(express.json({ limit: "200kb" }));
 
   // Limits per IP address, so one bad script or a stuck phone can't flood the API.

@@ -93,7 +93,7 @@ npm run typecheck
 | Every create, view, history view, edit, submit, return and approve is logged, and so is every shift change, every staff account added, every password reset and every unlock, naming who it was about | `audit_log`, append only by trigger |
 | Reports you may not see return 404, not 403, so their existence is never confirmed | `lockVisible` |
 | Times are sent as typed, `2026-12-21T14:30` with no zone, and read on a New Jersey clock here, so a phone set to another time zone can't move them. They are stored as UTC instants and sent back that way. A time the clocks skip in spring (2:30 on the night they go forward) is refused; when they go back, 1:30 means the first one. Instants with a zone are still taken as they are. This covers shift times, the guardian call and other notifications; the incident date and time stay as typed | `src/houseTime.ts` |
-| Logs never contain request bodies or report contents | `src/errors.ts` |
+| Logs are one JSON object per line, and never contain request bodies, query strings, report contents, transcripts, notes, names, emails or passwords. Each request gets an id, sent back in `X-Request-Id` (one passed in is kept if it looks like an id), and one line when it ends: method, the route as written (`/reports/:id`, never the address), status, time taken and the user's id and role. Errors log only their name and code, never their message, and the voice steps log which questions were dropped, never what was said. A test drives a whole report through and fails if anything typed or said shows up | `src/log.ts`, `src/errors.ts`, `test/log.test.ts` |
 | The pilot numbers are worked out from status, times and the kind of each saved send and send back, never from what a report says, and name no report or client. Reports sent before history was kept count from their latest send, and as sent back only while they are still with staff | `src/reports/pilotNumbers.ts` |
 | Only approved reports can be exported, and every export is in the audit log | `GET /reports/:id/pdf` |
 | Dev logins are refused when `NODE_ENV=production` | `src/config.ts` |
@@ -132,6 +132,21 @@ npm run typecheck
 | POST | `/reports/:id/approve` | supervisor | lock it `{ confirmed_level }` |
 | GET | `/reports/:id/pdf` | supervisor | the approved report as a one page PDF (more pages if the account is long), named by agency client ID and date, never initials |
 | POST | `/dev/token` | dev mode only | token for a seeded user |
+
+## Logs
+
+The API writes one JSON line per event to standard output, so a log tool can filter on any field without parsing text. Each has `time`, `level` (`info`, `warn` or `error`), `event` and, for anything that happens during a request, `request_id`. Events:
+
+| Event | When | Fields besides the above |
+|---|---|---|
+| `request` | every response | `method`, `route` (null when nothing matched), `status`, `ms`, `user_id` and `role` when signed in |
+| `unhandled_error` | a 500 | `method`, `route`, `error` (its name), `code` (such as a Postgres error code) |
+| `voice_failed` | Azure speech or extraction failed | `report_id`, `stage`, `reason` (a status or an error's name) |
+| `voice_dropped_invalid`, `voice_dropped_unquoted` | a recording's answer was dropped | `report_id`, `questions` (which ones, comma separated) |
+| `recording_failed`, `recording_outcome_not_saved` | a background recording broke | `report_id`, `recording_id`, `error` |
+| `api_started`, `migrations_applied`, `summaries_filled`, `summaries_not_filled` | start up | counts, names and codes |
+
+To follow one request, search for its id, which is also in the `X-Request-Id` header of its response.
 
 ## Sign in
 
