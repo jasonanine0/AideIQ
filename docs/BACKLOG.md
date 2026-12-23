@@ -6,7 +6,8 @@ Rules for every item: it must change real behaviour or real docs, come with test
 
 ## Up next
 
-- [ ] Audit log viewer for supervisors: who opened, edited, approved or exported each report.
+- [ ] Audit log viewer for supervisors, part 1: `GET /reports/:id/audit` lists who opened, edited, sent, approved or exported a report and when, for supervisors of its house (API).
+- [ ] Audit log viewer for supervisors, part 2: a "Who opened this" section on the review screen, from `GET /reports/:id/audit`, with a browser test.
 - [ ] Retention setting: delete reports older than the agency's chosen period, with a dry run mode first.
 - [ ] EAS build configuration for TestFlight and Google Play internal testing, with the steps in the mobile README.
 - [ ] Azure deployment guide: App Service, Azure Database for PostgreSQL, Key Vault for secrets, US region, written as a runbook in docs.

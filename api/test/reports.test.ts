@@ -388,6 +388,72 @@ describe("report history", () => {
   });
 });
 
+describe("audit trail", () => {
+  const trail = async (reportId: string, userId = w.supervisor) =>
+    request(app).get(`/reports/${reportId}/audit`).set("Authorization", await as(userId));
+
+  it("lists who did what to the report, oldest first, with names and roles, ending with this look", async () => {
+    const reportId = await submitted();
+    const sup = await as(w.supervisor);
+    await request(app).get(`/reports/${reportId}`).set("Authorization", sup).expect(200);
+    await request(app)
+      .patch(`/reports/${reportId}`)
+      .set("Authorization", sup)
+      .send({ fields: { ddd_code: "IN216", guardian_notified_at: "2026-11-04T20:00:00Z", guardian_notified_by: "phone" } })
+      .expect(200);
+    await request(app).post(`/reports/${reportId}/approve`).set("Authorization", sup).send({ confirmed_level: "B" }).expect(200);
+    await request(app).get(`/reports/${reportId}/pdf`).set("Authorization", sup).expect(200);
+
+    const res = await trail(reportId);
+    expect(res.status).toBe(200);
+    const staff = { id: w.staff, name: "Staff One", role: "staff" };
+    const supervisor = { id: w.supervisor, name: "Supervisor A", role: "supervisor" };
+    expect(res.body.events.map((e: { action: string; by: object }) => [e.action, e.by])).toEqual([
+      ["report.create", staff],
+      ["report.submit", staff],
+      ["report.view", supervisor],
+      ["report.edit", supervisor],
+      ["report.approve", supervisor],
+      ["report.export", supervisor],
+      ["report.audit", supervisor],
+    ]);
+    for (const e of res.body.events) expect(Number.isNaN(Date.parse(e.at))).toBe(false);
+  });
+
+  it("sends who, what and when only: no address, and nothing from the report", async () => {
+    const reportId = await submitted();
+    const res = await trail(reportId);
+    for (const e of res.body.events) expect(Object.keys(e).sort()).toEqual(["action", "at", "by"]);
+    expect(JSON.stringify(res.body)).not.toMatch(/couch|living room|127\.0\.0\.1|::ffff/i);
+  });
+
+  it("leaves out other reports and actions that weren't about a report", async () => {
+    const reportId = await submitted();
+    const other = await submitted();
+    await request(app).get(`/reports/${other}`).set("Authorization", await as(w.supervisor)).expect(200);
+    const { body } = await trail(reportId);
+    expect(body.events.map((e: { action: string }) => e.action)).toEqual(["report.create", "report.submit", "report.audit"]);
+  });
+
+  it("is for supervisors of the report's own house only", async () => {
+    const reportId = await submitted();
+    expect((await trail(reportId, w.staff)).status).toBe(403);
+    expect((await trail(reportId, w.otherSupervisor)).status).toBe(404);
+    expect((await trail(await draft(), w.supervisor)).status).toBe(404);
+    expect((await trail("not-a-uuid")).status).toBe(404);
+    // A refused look leaves nothing behind for the report.
+    const rows = await q<{ action: string }>("SELECT action FROM audit_log WHERE report_id = $1 AND action = 'report.audit'", [reportId]);
+    expect(rows).toEqual([]);
+  });
+
+  it("logs each look, so viewing the trail is on the trail", async () => {
+    const reportId = await submitted();
+    await trail(reportId);
+    const { body } = await trail(reportId);
+    expect(body.events.filter((e: { action: string }) => e.action === "report.audit")).toHaveLength(2);
+  });
+});
+
 describe("waiting count", () => {
   const waiting = async (userId: string) => request(app).get("/reports/waiting").set("Authorization", await as(userId));
 

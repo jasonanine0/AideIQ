@@ -291,6 +291,31 @@ export function reportsRouter(db: Db, cipher: FieldCipher, voice: VoiceOptions =
     res.json({ sends });
   });
 
+  // Who opened, edited, sent, sent back, approved or exported the report, and when, for the
+  // supervisor answering "who touched this?". Supervisors of the report's house only, like
+  // history. Looking is itself logged first, so the answer includes this look. The address
+  // each action came from stays in the log for an investigation and isn't sent here.
+  router.get("/:id/audit", requireRole("supervisor"), async (req, res) => {
+    const rows = await inTx(async (tx) => {
+      const r = await lockVisible(tx, req.user!, req.params.id as string);
+      await audit(tx, { ...who(req), action: "report.audit", reportId: r.id });
+      const { rows } = await tx.query<{ at: Date; action: string; user_id: string; display_name: string; role: string }>(
+        `SELECT a.at, a.action, a.user_id, u.display_name, u.role
+           FROM audit_log a JOIN users u ON u.id = a.user_id
+          WHERE a.report_id = $1 ORDER BY a.id`,
+        [r.id],
+      );
+      return rows;
+    });
+    res.json({
+      events: rows.map((e) => ({
+        at: e.at,
+        action: e.action,
+        by: { id: e.user_id, name: e.display_name, role: e.role },
+      })),
+    });
+  });
+
   router.patch("/:id", async (req, res) => {
     const user = req.user!;
     const body = parse(PatchBody, req.body);
