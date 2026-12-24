@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, View, type ScrollViewInstance } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ApiError } from "../api/client";
-import type { FieldKey, Level, NoticeMethod, Report, ReportFields, ReportSend } from "../api/types";
+import type { AuditEvent, FieldKey, Level, NoticeMethod, Report, ReportFields, ReportSend } from "../api/types";
 import { useSignedIn } from "../auth/session";
 import type { SupervisorRoutes } from "../navigation";
 import { INJURY_TEXT, QUESTIONS, guardianWarning, formatWhen, localDate } from "../report/questions";
@@ -15,6 +15,7 @@ import { Button, Choice, Detail, Field, Input, Loading, Notice, Section } from "
 import { CodePicker } from "../review/CodePicker";
 import { findCode, levelMismatch } from "../review/dddCodes";
 import { StaffChanges } from "../review/StaffChanges";
+import { WhoOpened } from "../review/WhoOpened";
 
 // From NJ DDD Circular #14 and the DDD quick reference guide (see api/src/reports/fields.ts).
 const LEVEL_HELP: Record<Level, string> = {
@@ -30,12 +31,16 @@ const when = (date?: string, time?: string) => (date && time ? formatWhen(typed(
 type Outcome = { kind: "approved"; level: Level } | { kind: "returned" };
 
 export function ReviewScreen({ navigation, route }: NativeStackScreenProps<SupervisorRoutes, "Review">) {
-  const { api, handleAuthError } = useSignedIn();
+  const { api, handleAuthError, me } = useSignedIn();
   const [report, setReport] = useState<Report>();
   const [header, setHeader] = useState({ client: "", staff: "" });
   const [loadError, setLoadError] = useState<string>();
   const [sends, setSends] = useState<ReportSend[]>();
   const [historyError, setHistoryError] = useState<string>();
+  const [opened, setOpened] = useState(false);
+  const [events, setEvents] = useState<AuditEvent[]>();
+  const [auditError, setAuditError] = useState<string>();
+  const [trailAsked, setTrailAsked] = useState(0);
 
   const [code, setCode] = useState<string>();
   const [level, setLevel] = useState<Level>();
@@ -58,6 +63,7 @@ export function ReviewScreen({ navigation, route }: NativeStackScreenProps<Super
     Promise.all([api.report(route.params.id), api.clients(), api.staff()])
       .then(([r, clients, staff]) => {
         setReport(r);
+        setOpened(true);
         // A code typed before the picker existed may not be a real one; it has to be picked again.
         setCode(findCode(r.fields.ddd_code)?.code);
         const c = clients.find((x) => x.id === r.client_id);
@@ -80,6 +86,21 @@ export function ReviewScreen({ navigation, route }: NativeStackScreenProps<Super
         if (!handleAuthError(e)) setHistoryError(e instanceof ApiError ? e.message : "Couldn't load what staff changed.");
       });
   }, [api, route.params.id, handleAuthError]);
+
+  // Asked for only once the report has opened, so this visit's own look is already in the log
+  // and the list ends with it. Asked again after a PDF download, which is logged too.
+  useEffect(() => {
+    if (!opened) return;
+    api
+      .audit(route.params.id)
+      .then((e) => {
+        setEvents(e);
+        setAuditError(undefined);
+      })
+      .catch((e) => {
+        if (!handleAuthError(e)) setAuditError(e instanceof ApiError ? e.message : "Couldn't load who opened this report.");
+      });
+  }, [api, route.params.id, handleAuthError, opened, trailAsked]);
 
   const save = async (fields: ReportFields): Promise<boolean> => {
     try {
@@ -153,6 +174,7 @@ export function ReviewScreen({ navigation, route }: NativeStackScreenProps<Super
     setPdfBusy(true);
     try {
       await api.pdf(route.params.id);
+      setTrailAsked((n) => n + 1);
     } catch (e) {
       if (!handleAuthError(e)) setPdfError(e instanceof ApiError ? e.message : "Couldn't make the PDF.");
     } finally {
@@ -365,6 +387,8 @@ export function ReviewScreen({ navigation, route }: NativeStackScreenProps<Super
               <Detail label="Level" value={report.confirmed_level ?? undefined} last />
             </Section>
           )}
+
+          <WhoOpened events={events} meId={me.id} error={auditError} />
 
           {reviewing && sendingBack ? (
             <Section title="Send back to staff" icon={Undo2}>

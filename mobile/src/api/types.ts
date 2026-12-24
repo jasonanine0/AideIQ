@@ -78,6 +78,9 @@ export type ReportSend = {
   transcript_changed: boolean;
 };
 
+// From GET /reports/:id/audit. One row of the audit log for the report, oldest first.
+export type AuditEvent = { at: string; action: string; by: { id: string; name: string; role: Role } };
+
 export type Me = {
   id: string;
   role: Role;
