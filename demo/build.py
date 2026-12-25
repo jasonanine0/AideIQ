@@ -14,10 +14,10 @@ page = f"""<title>AideIQ Demo</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
 :root{{color-scheme:light}}
-html,body{{height:100%;background:#F4F6F5}}
+html,body{{height:100%;background:#F3F6F4}}
 body{{overflow:hidden;display:flex;flex-direction:column;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}}
-#demo-bar{{flex:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 12px;padding:8px max(16px,env(safe-area-inset-left,0px));padding-top:calc(8px + env(safe-area-inset-top,0px));background:#17211F;color:#fff;font-size:13px;line-height:1.35;text-align:center}}
-#demo-bar button{{font:inherit;font-weight:600;color:#9FD8D3;background:none;border:0;padding:4px;cursor:pointer;text-decoration:underline}}
+#demo-bar{{flex:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 12px;padding:8px max(16px,env(safe-area-inset-left,0px));padding-top:calc(8px + env(safe-area-inset-top,0px));background:#14201C;color:#fff;font-size:13px;line-height:1.35;text-align:center}}
+#demo-bar button{{font:inherit;font-weight:600;color:#D9F28B;background:none;border:0;padding:4px;cursor:pointer;text-decoration:underline}}
 #root{{display:flex;flex:1;min-height:0}}
 </style>
 <div id="demo-bar"><span>Demo with made up clients and staff. Nothing leaves this browser.</span><button type="button" onclick="window.aideiqDemoReset()">Start over</button></div>

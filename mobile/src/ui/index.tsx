@@ -49,7 +49,7 @@ export function Title({ children, sub }: { children: string; sub?: string }) {
   );
 }
 
-// A card with a heading. shadcn's Card: white, 1px border, rounded, a soft shadow.
+// A card with a heading.
 export function Section({ title, description, icon: Icon, children }: { title: string; description?: string; icon?: LucideIcon; children: ReactNode }) {
   return (
     <View style={s.card}>
@@ -68,7 +68,8 @@ export function Section({ title, description, icon: Icon, children }: { title: s
 type ButtonProps = {
   label: string;
   onPress: () => void;
-  kind?: "primary" | "secondary" | "quiet" | "danger";
+  // "voice" is the main action on a dark panel.
+  kind?: "primary" | "secondary" | "quiet" | "danger" | "voice";
   icon?: LucideIcon;
   busy?: boolean;
   disabled?: boolean;
@@ -77,7 +78,7 @@ type ButtonProps = {
 
 export function Button({ label, onPress, kind = "primary", icon: Icon, busy, disabled, compact }: ButtonProps) {
   const off = disabled || busy;
-  const ink = kind === "primary" || kind === "danger" ? "#fff" : kind === "quiet" ? color.brand : color.ink;
+  const ink = kind === "voice" ? color.night : kind === "primary" || kind === "danger" ? "#fff" : kind === "quiet" ? color.brand : color.ink;
   return (
     <Pressable
       accessibilityRole="button"
@@ -88,6 +89,7 @@ export function Button({ label, onPress, kind = "primary", icon: Icon, busy, dis
         s.button,
         compact && { paddingHorizontal: space.md },
         kind === "primary" && [s.shadowed, { backgroundColor: pressed ? color.brandPressed : color.brand }],
+        kind === "voice" && { backgroundColor: color.highlight, minHeight: touch + 8, opacity: pressed ? 0.85 : 1 },
         kind === "danger" && [s.shadowed, { backgroundColor: pressed ? color.dangerInk : color.danger }],
         kind === "secondary" && [s.buttonSecondary, pressed && { backgroundColor: color.muted }],
         kind === "quiet" && pressed && { backgroundColor: color.muted },
@@ -146,7 +148,7 @@ export function Field({ label, hint, error, needed, recorded, quote, children }:
       </View>
       {hint ? <Text style={[type.hint, { marginBottom: space.sm }]}>{hint}</Text> : null}
       {children}
-      {recorded && quote ? <Text style={s.quote}>You said: &ldquo;{quote}&rdquo;</Text> : null}
+      {recorded && quote ? <Text style={s.quoteLine}>You said: <Text style={s.quote}>&ldquo;{quote}&rdquo;</Text></Text> : null}
       {error ? (
         <Text style={s.error} accessibilityLiveRegion="polite">
           {error}
@@ -216,7 +218,7 @@ export function Choice<T extends string | boolean>({
   );
 }
 
-// shadcn's Alert: an icon, a title, a short line. Tinted only enough to be noticed.
+// An icon, a title, a short line. Tinted only enough to be noticed.
 export function Notice({ tone, title, children }: { tone: "warning" | "danger" | "info" | "success"; title?: string; children: ReactNode }) {
   const p = {
     warning: { bg: color.warningTint, fg: color.warning, edge: color.warningEdge, Icon: AlertTriangle },
@@ -288,7 +290,7 @@ export function Detail({ label, value, quote, last }: { label: string; value?: s
     <View style={[s.detail, last && { borderBottomWidth: 0, paddingBottom: 0, marginBottom: 0 }]}>
       <Text style={type.small}>{label}</Text>
       <Text style={[type.body, { marginTop: 2 }, !value && { color: color.inkFaint }]}>{value || "Not answered"}</Text>
-      {value && quote ? <Text style={s.quote}>From the recording: &ldquo;{quote}&rdquo;</Text> : null}
+      {value && quote ? <Text style={s.quoteLine}>From the recording: <Text style={s.quote}>&ldquo;{quote}&rdquo;</Text></Text> : null}
     </View>
   );
 }
@@ -311,11 +313,15 @@ export function Stat({ label, value, tone = "neutral" }: { label: string; value:
   );
 }
 
-// The AideIQ mark: a teal tile with a check, used on sign in and in headers.
+// The AideIQ mark: three spoken bars, then a written line. The app icon is the same drawing
+// (scripts/icons.py).
 export function Logo({ size = 40 }: { size?: number }) {
   return (
-    <View style={{ width: size, height: size, borderRadius: size * 0.26, backgroundColor: color.brand, alignItems: "center", justifyContent: "center" }}>
-      <CheckCircle2 size={size * 0.55} color="#fff" strokeWidth={2.4} />
+    <View style={{ width: size, height: size, borderRadius: size * 0.24, backgroundColor: color.night, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: size * 0.07 }}>
+      {[0.26, 0.54, 0.36].map((h) => (
+        <View key={h} style={{ width: size * 0.09, height: size * h, borderRadius: size, backgroundColor: color.highlight }} />
+      ))}
+      <View style={{ width: size * 0.24, height: size * 0.09, borderRadius: size, backgroundColor: color.onNight }} />
     </View>
   );
 }
@@ -440,8 +446,8 @@ const s = StyleSheet.create({
     color: color.ink,
     backgroundColor: color.surface,
   },
-  // A 3px soft ring, like shadcn's focus-visible ring, without changing the box size.
-  inputFocused: { borderColor: color.focus, boxShadow: "0 0 0 3px rgba(11, 110, 105, 0.18)" },
+  // A 3px soft ring that doesn't change the box size.
+  inputFocused: { borderColor: color.focus, boxShadow: "0 0 0 3px rgba(20, 70, 60, 0.2)" },
   inputMultiline: { minHeight: 120, paddingTop: space.md, paddingBottom: space.md, textAlignVertical: "top" },
   choiceRow: { flexDirection: "row", gap: space.sm },
   choice: {
@@ -454,10 +460,11 @@ const s = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  choiceOn: { borderColor: color.brand, backgroundColor: color.brandTint, boxShadow: "0 0 0 1px #0B6E69" },
+  choiceOn: { borderColor: color.brand, backgroundColor: color.brandTint, boxShadow: `0 0 0 1px ${color.brand}` },
   choiceText: { fontFamily: font.medium, fontSize: 15, color: color.ink },
   notice: { flexDirection: "row", gap: space.md, borderWidth: 1, borderRadius: radius.md, padding: space.md, marginBottom: space.lg },
-  quote: { ...type.small, fontFamily: font.regular, color: color.brand, marginTop: space.sm, fontStyle: "italic" },
+  quoteLine: { ...type.small, fontFamily: font.regular, lineHeight: 21, marginTop: space.sm },
+  quote: { fontFamily: font.medium, color: color.ink, backgroundColor: color.highlight },
   detail: {
     paddingBottom: space.md,
     marginBottom: space.md,
@@ -486,13 +493,10 @@ const s = StyleSheet.create({
   stat: {
     flex: 1,
     minWidth: 0,
-    backgroundColor: color.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: color.line,
-    padding: space.md,
-    ...shadow,
+    borderTopWidth: 2,
+    borderTopColor: color.brand,
+    paddingTop: space.md,
   },
-  statValue: { fontFamily: font.bold, fontSize: 26, lineHeight: 32, letterSpacing: -0.5 },
+  statValue: { fontFamily: font.display, fontSize: 26, lineHeight: 32, letterSpacing: -0.5 },
   avatar: { width: 34, height: 34, borderRadius: 17, backgroundColor: color.brandTint, borderWidth: 1, borderColor: color.brandEdge, alignItems: "center", justifyContent: "center" },
 });

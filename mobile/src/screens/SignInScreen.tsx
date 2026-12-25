@@ -5,9 +5,10 @@ import type { DemoUser, HouseChoice, Login } from "../api/types";
 import { asksWhichHouse, noShiftAt, tokenForHouse } from "../auth/houses";
 import { HousePicker } from "../auth/HousePicker";
 import { useSession } from "../auth/session";
-import { space, type } from "../theme";
+import { color, font, radius, space, type } from "../theme";
 import { LogIn, ShieldCheck, UserRound } from "lucide-react-native";
-import { Button, Field, Input, List, Logo, Notice, Row, Screen } from "../ui";
+import { Button, Field, Input, List, Notice, Row, Screen } from "../ui";
+import { VoiceToText } from "../ui/voice";
 
 const REASONS = {
   idle: "You were signed out after 5 minutes without activity.",
@@ -67,12 +68,10 @@ export function SignInScreen({ reason }: { reason?: keyof typeof REASONS }) {
 
   return (
     <Screen>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: space.md, marginTop: space.xl, marginBottom: space.xxl }}>
-        <Logo size={44} />
-        <View>
-          <Text style={[type.title, { fontSize: 22, lineHeight: 28 }]}>AideIQ</Text>
-          <Text style={type.hint}>Incident reporting</Text>
-        </View>
+      <View style={{ backgroundColor: color.night, borderRadius: radius.xl, padding: space.xl, marginBottom: space.xl, gap: space.lg }}>
+        <Text style={{ fontFamily: font.display, fontSize: 20, lineHeight: 26, color: color.onNight }}>AideIQ</Text>
+        <VoiceToText height={40} />
+        <Text style={[type.title, { fontSize: 24, lineHeight: 29, color: color.onNight }]}>Incident reports for the people who were there.</Text>
       </View>
 
       {picking ? (
@@ -133,7 +132,7 @@ export function SignInScreen({ reason }: { reason?: keyof typeof REASONS }) {
             Forgot your password? Ask your supervisor to reset it.
           </Text>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginTop: space.md }}>
-            <ShieldCheck size={14} color="#737373" />
+            <ShieldCheck size={14} color={color.inkMuted} />
             <Text style={type.small}>Reports are encrypted and every access is logged.</Text>
           </View>
         </>

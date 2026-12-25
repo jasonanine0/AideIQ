@@ -5,6 +5,7 @@ import { ApiError } from "../api/client";
 import { color, radius, space, touch, type } from "../theme";
 import { Mic, RotateCcw, Square } from "lucide-react-native";
 import { Button, Notice } from "../ui";
+import { Waveform, barHeight, pushLevel } from "../ui/voice";
 import { MAX_RECORDING_MS, formatDuration } from "./duration";
 import type { RecordingAccepted, RecordingStatus } from "../api/types";
 import { CANCELLED, LOST_CONTACT, isAccepted, waitForRecording, type RecordingResult } from "./processing";
@@ -36,6 +37,7 @@ export function RecordPanel({ beforeSend, send, check, onResult, onAuthError, ha
   const recorder = useAudioRecorder(RECORDING_OPTIONS);
   const state = useAudioRecorderState(recorder, 250);
   const [stage, setStage] = useState<Stage>({ kind: "ready" });
+  const [levels, setLevels] = useState<number[]>([]);
   const stopping = useRef(false);
   // Stops checking on a recording once staff leave the report. The server still fills the
   // answers, and they show the next time the report opens.
@@ -52,6 +54,7 @@ export function RecordPanel({ beforeSend, send, check, onResult, onAuthError, ha
     await recorder.prepareToRecordAsync();
     recorder.record();
     stopping.current = false;
+    setLevels([]);
     setStage({ kind: "recording" });
   };
 
@@ -115,45 +118,52 @@ export function RecordPanel({ beforeSend, send, check, onResult, onAuthError, ha
     if (stage.kind === "recording" && state.durationMillis >= MAX_RECORDING_MS) void stop();
   });
 
+  // One bar for each reading of the microphone.
+  useEffect(() => {
+    if (stage.kind === "recording") setLevels((l) => pushLevel(l, barHeight(state.metering)));
+  }, [stage.kind, state.durationMillis, state.metering]);
+
   if (stage.kind === "recording") {
     const left = MAX_RECORDING_MS - state.durationMillis;
     return (
-      <View style={s.card}>
+      <View style={[s.card, s.night]}>
         <View style={s.recRow}>
           <View style={s.dot} />
-          <Text style={type.heading} accessibilityLiveRegion="polite">
+          <Text style={[type.heading, { color: color.onNight }]} accessibilityLiveRegion="polite">
             Recording {formatDuration(state.durationMillis)}
           </Text>
         </View>
-        <Level metering={state.metering} />
-        <Text style={type.hint}>
+        <Waveform levels={levels} />
+        <Text style={[type.hint, { color: color.onNightMuted }]}>
           {left < 60_000 ? `Stops by itself in ${Math.ceil(left / 1000)} seconds.` : "Take your time. Tap Done when you've covered everything."}
         </Text>
-        <Button label="Done" icon={Square} onPress={stop} />
+        <Button kind="voice" label="Done" icon={Square} onPress={stop} />
       </View>
     );
   }
 
   if (stage.kind === "sending" || stage.kind === "processing") {
     return (
-      <View style={s.card}>
+      <View style={[s.card, s.night]}>
         <View style={s.recRow} accessibilityLiveRegion="polite">
-          <ActivityIndicator color={color.brand} />
-          <Text style={[type.body, { flex: 1 }]}>
+          <ActivityIndicator color={color.highlight} />
+          <Text style={[type.body, { flex: 1, color: color.onNight }]}>
             {stage.kind === "sending" ? "Sending your recording." : "Filling in your answers. This takes about half a minute."}
           </Text>
         </View>
         {stage.kind === "processing" ? (
-          <Text style={type.hint}>The recording stays on this phone until your answers are in, so nothing is lost if it fails.</Text>
+          <Text style={[type.hint, { color: color.onNightMuted }]}>The recording stays on this phone until your answers are in, so nothing is lost if it fails.</Text>
         ) : null}
       </View>
     );
   }
 
+  // Dark until there is a recording. After that the answers below are what matters.
+  const first = !hasTranscript && stage.kind !== "done";
   return (
-    <View style={s.card}>
-      <Text style={type.heading}>{hasTranscript ? "Add to your recording" : "Tell it in your own words"}</Text>
-      <Text style={type.hint}>
+    <View style={[s.card, first && s.night]}>
+      <Text style={[type.heading, first && { color: color.onNight }]}>{hasTranscript ? "Add to your recording" : "Tell it in your own words"}</Text>
+      <Text style={[type.hint, first && { color: color.onNightMuted }]}>
         Say what happened, when and where, what you did, whether anyone was hurt, and when you told the guardian. Your
         answers fill in below for you to check.
       </Text>
@@ -187,27 +197,16 @@ export function RecordPanel({ beforeSend, send, check, onResult, onAuthError, ha
 
       <View style={{ gap: space.sm }}>
         {stage.kind === "failed" && stage.canRetry && stage.uri ? (
-          <Button label="Try again" icon={RotateCcw} onPress={() => void upload(stage.uri!, stage.checkOn)} />
+          <Button kind={first ? "voice" : "primary"} label="Try again" icon={RotateCcw} onPress={() => void upload(stage.uri!, stage.checkOn)} />
         ) : null}
         <Button
           label={stage.kind === "failed" && stage.canRetry ? "Record again" : hasTranscript || stage.kind === "done" ? "Record more" : "Record"}
           // Once answers are filled in, sending the report is the main action, not recording.
-          kind={(stage.kind === "failed" && stage.canRetry) || stage.kind === "done" || hasTranscript ? "secondary" : "primary"}
+          kind={(stage.kind === "failed" && stage.canRetry) || stage.kind === "done" || hasTranscript ? "secondary" : "voice"}
           icon={Mic}
           onPress={() => void start()}
         />
       </View>
-    </View>
-  );
-}
-
-// A simple input level so staff can see the phone is hearing them.
-function Level({ metering }: { metering?: number }) {
-  const db = metering ?? -160;
-  const fill = Math.max(0.04, Math.min(1, (db + 60) / 60));
-  return (
-    <View style={s.levelTrack} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <View style={[s.levelFill, { width: `${fill * 100}%` }]} />
     </View>
   );
 }
@@ -224,7 +223,6 @@ const s = StyleSheet.create({
     marginBottom: space.xl,
   },
   recRow: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: touch },
-  dot: { width: 12, height: 12, borderRadius: 6, backgroundColor: color.danger },
-  levelTrack: { height: 6, borderRadius: 3, backgroundColor: color.canvas, overflow: "hidden" },
-  levelFill: { height: 6, borderRadius: 3, backgroundColor: color.brand },
+  night: { backgroundColor: color.night, borderColor: color.night, borderRadius: radius.xl, padding: space.xl },
+  dot: { width: 12, height: 12, borderRadius: 6, backgroundColor: "#FF6B5E" },
 });

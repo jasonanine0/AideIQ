@@ -11,9 +11,10 @@ import type { Routes } from "../navigation";
 import { formatWhen } from "../report/questions";
 import { sendUnsent, unsentStore } from "../report/unsent";
 import { useEvery } from "../review/useEvery";
-import { color, space, type } from "../theme";
-import { FilePen, FilePlus2, KeyRound, LogOut, Undo2 } from "lucide-react-native";
+import { color, radius, space, type } from "../theme";
+import { FilePen, FilePlus2, KeyRound, LogOut, Mic, Undo2 } from "lucide-react-native";
 import { AppHeader, Badge, Button, List, Notice, Row } from "../ui";
+import { VoiceToText } from "../ui/voice";
 
 export function ReportsScreen({ navigation }: NativeStackScreenProps<Routes, "Reports">) {
   const { api, me, handleAuthError, signOut } = useSignedIn();
@@ -69,8 +70,19 @@ export function ReportsScreen({ navigation }: NativeStackScreenProps<Routes, "Re
         <View style={{ width: "100%", maxWidth: 560, alignSelf: "center" }}>
           <AppHeader title="Incident reports" name={me.display_name} role="Direct support professional" house={me.house_name} />
 
-          <View style={{ marginBottom: space.xl }}>
-            <Button label="New incident report" icon={FilePlus2} onPress={() => navigation.navigate("NewReport")} />
+          <View style={{ backgroundColor: color.night, borderRadius: radius.xl, padding: space.xl, gap: space.lg, marginBottom: space.xl }}>
+            {me.voice_enabled ? <VoiceToText height={44} /> : null}
+            <View style={{ gap: space.xs }}>
+              <Text style={[type.title, { fontSize: 24, lineHeight: 29, color: color.onNight }]}>
+                {me.voice_enabled ? "Say what happened" : "Did something happen?"}
+              </Text>
+              <Text style={[type.hint, { fontSize: 15, lineHeight: 22, color: color.onNightMuted }]}>
+                {me.voice_enabled
+                  ? "Talk it through once. Your answers fill in, with your own words beside them to check."
+                  : "Answer in plain words. It saves as you go, and you check it before it's sent."}
+              </Text>
+            </View>
+            <Button kind="voice" label="New incident report" icon={me.voice_enabled ? Mic : FilePlus2} onPress={() => navigation.navigate("NewReport")} />
           </View>
 
           {error ? <Notice tone="danger">{error}</Notice> : null}

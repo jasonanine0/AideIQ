@@ -1,4 +1,6 @@
-# AideIQ backlog
+# AideIQ back end backlog
+
+The API, the AI, the database and security. Screens are in [FRONTEND.md](FRONTEND.md).
 
 Small, real improvements, each sized to one day. Work top to bottom. When one is done, tick it and add the date and commit, like this: `- [x] Item (2026-12-07, a1b2c3d)`.
 
@@ -36,7 +38,7 @@ The order is incident reports, then shift notes and daily logs, then early warni
 - [ ] Agency setting for keeping training examples, off by default, with who turned it on, when, and the date of the written agreement, all in the audit log.
 - [ ] Keep the AI's first draft for each recording, encrypted and never changed, only while that setting is on. Today the draft is overwritten by the first edit.
 - [ ] Build a training example when a report is approved: transcript, AI draft, approved answers, and which answers staff or the supervisor changed. Encrypted, one agency only, and deleted when its report is deleted or the agency turns the setting off.
-- [ ] Correction rate by question for supervisors: how often each AI answer is changed before approval, in counts only, by writer and prompt version.
+- [ ] Correction rate by question for supervisors (API): how often each AI answer is changed before approval, in counts only, by writer and prompt version.
 
 ### Test models before trusting them
 
@@ -47,20 +49,16 @@ The order is incident reports, then shift notes and daily logs, then early warni
 
 ### Beyond incident reports
 
-- [ ] Shift notes, part 1: a short spoken note per person supported at the end of a shift, using the same recording, quote check and encryption (API).
-- [ ] Shift notes, part 2: the staff and supervisor screens, with a browser test.
-- [ ] Daily logs: meals, sleep, activities, mood and behaviors by voice or tap, on the same base as shift notes.
-- [ ] Patterns card for supervisors, by plain counting and no AI: for example three falls for one person in 30 days, or most incidents on one shift. Each one links to the reports behind it. It shows facts to look into and never gives a diagnosis or a prediction.
+- [ ] Shift notes: a short spoken note per person supported at the end of a shift, using the same recording, quote check and encryption (API).
+- [ ] Daily logs (API): meals, sleep, activities, mood and behaviors by voice or tap, on the same base as shift notes.
+- [ ] Patterns for supervisors (API), by plain counting and no AI: for example three falls for one person in 30 days, or most incidents on one shift. Each one links to the reports behind it. It shows facts to look into and never gives a diagnosis or a prediction.
 
 Predicting incidents before they happen waits until there are enough real reports from an agreed pilot to test it properly.
 
 ### Pilot and operations
 
 - [ ] Retention setting: delete reports older than the agency's chosen period, with a dry run mode first. Training examples and saved drafts made from a report go with it.
-- [ ] EAS build configuration for TestFlight and Google Play internal testing, with the steps in the mobile README.
 - [ ] Azure deployment guide: App Service, Azure Database for PostgreSQL, Key Vault for secrets, US region, written as a runbook in docs.
-- [ ] Accessibility pass: screen reader labels on every control, checked with the browser tests, and larger text support.
-- [ ] Spanish version of the staff screens, with the language picked from the phone's setting.
 - [ ] Microsoft Entra sign in as an option for agencies on Microsoft 365, tested end to end.
 - [ ] Sign a person out everywhere when their password is reset or their account removed, so a sign in from before the reset stops working (tokens last up to 13 hours today).
 

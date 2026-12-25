@@ -40,7 +40,7 @@ npm run typecheck # strict, unused code is an error
 
 ## Design
 
-The look follows shadcn/ui as ported to React Native by [react-native-reusables](https://github.com/founded-labs/react-native-reusables): neutral greys, 1px borders, rounded cards with a soft shadow, a focus ring on inputs, and status badges. Icons are [lucide](https://github.com/lucide-icons/lucide) and the font is Inter. The styles live in `src/theme.ts` and `src/ui/` rather than pulling in Tailwind, which keeps the app's dependencies small. AideIQ's teal is the one brand colour, and buttons stay 48px tall for tired thumbs on night shifts.
+The rules, and the reasons for them, are in [docs/DESIGN.md](../docs/DESIGN.md). In short: pine is the brand and the main action, dark panels are for speaking, the highlighter marks only words someone really said, and amber and red mean something needs action. Titles are Schibsted Grotesk, everything else is Inter, and icons are [lucide](https://github.com/lucide-icons/lucide). The styles live in `src/theme.ts` and `src/ui/`. The app icons are drawn by `scripts/icons.py`.
 
 ## How it behaves
 
@@ -89,6 +89,7 @@ src/staff/newStaff.ts   add staff form checks
 src/staff/TemporaryPassword  the one time password view, and keeping it on screen
 src/screens/            one file per screen
 src/ui/                 buttons, fields, choices, notices, lists
+src/ui/voice.tsx        the voice drawing and the live waveform
 src/theme.ts            colours, spacing, type sizes
 ```
 

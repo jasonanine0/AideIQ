@@ -135,7 +135,7 @@ export function ReviewQueueScreen({ navigation }: NativeStackScreenProps<Supervi
           ) : null}
 
           {reports ? (
-            <View style={{ flexDirection: "row", gap: space.sm, marginBottom: space.xl }}>
+            <View style={{ flexDirection: "row", marginBottom: space.xl }}>
               <Stat label="Waiting" value={waiting.length} tone={waiting.length ? "brand" : "neutral"} />
               <Stat label="Sent back" value={sentBack.length} />
               <Stat label="Approved" value={(reports ?? []).filter((r) => r.status === "approved").length} />

@@ -41,7 +41,7 @@ with sync_playwright() as p:
     # The first send has nothing to compare with, so there is no card.
     page.get_by_text("A.B.: Medical").click()
     expect(page.get_by_text("Staff's account")).to_be_visible(timeout=10000)
-    expect(page.get_by_text("What staff changed")).to_have_count(0)
+    expect(page.get_by_role("heading", name="What staff changed")).to_have_count(0)
     page.get_by_role("button", name="Send back").click()
     page.get_by_placeholder("For example, add what time").fill("Say where in the living room, and what she was doing just before.")
     page.get_by_role("button", name="Send back to Demo DSP One").click()
@@ -59,7 +59,7 @@ with sync_playwright() as p:
     page.get_by_text("Demo Supervisor").click()
     expect(page.get_by_text("Waiting for you (1)")).to_be_visible(timeout=15000)
     page.get_by_text("A.B.: Medical").click()
-    expect(page.get_by_text("What staff changed")).to_be_visible(timeout=10000)
+    expect(page.get_by_role("heading", name="What staff changed")).to_be_visible(timeout=10000)
     expect(page.get_by_text("Demo DSP One sent this again after it was sent back.")).to_be_visible()
     expect(page.get_by_text("Say where in the living room, and what she was doing just before.")).to_be_visible()
     expect(page.get_by_label("Where did it happen? Before: Living room. After: Living room, by the window.")).to_be_visible()
