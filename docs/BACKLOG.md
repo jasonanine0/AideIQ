@@ -22,7 +22,6 @@ The order is incident reports, then shift notes and daily logs, then early warni
 
 ### Swappable AI
 
-- [ ] Split `VoiceService` in two, a transcriber and a writer, each picked by its own setting and with its own error handling. Azure becomes one choice of each and behaves exactly as it does now. `src/reports/routes.ts` stops importing from `voice/azure.ts`.
 - [ ] OpenAI as a choice for both speech and writing, so voice can run without any Microsoft service. Same strict schema and the same quote check. The README says a signed business associate agreement is needed before real reports go through it.
 - [ ] A writer for any self hosted open model behind an OpenAI compatible address, such as vLLM. This is the slot an agency's own model goes into later.
 - [ ] Record which transcriber, writer and prompt version handled each recording, by name only, so results can be compared later.
@@ -64,6 +63,7 @@ Predicting incidents before they happen waits until there are enough real report
 
 ## Done
 
+- [x] Split `VoiceService` in two, a transcriber and a writer, each picked by its own setting (`VOICE_TRANSCRIBER`, `VOICE_WRITER`) and with its own error handling. Azure is one choice of each and behaves exactly as it did. `src/reports/routes.ts` no longer imports from `voice/azure.ts`. (2026-12-25, 8ab849d)
 - [x] Audit log viewer for supervisors, part 2: a "Who opened this" card on the review screen, newest first, repeats by the same person folded into one line, refreshed after a PDF download, from `GET /reports/:id/audit`, with a browser test (`e2e/audit_flow.py`). (2026-12-24, 819147f)
 - [x] Audit log viewer for supervisors, part 1: `GET /reports/:id/audit` lists who opened, edited, sent, approved or exported a report and when, for supervisors of its house (API). (2026-12-23, a995a01)
 - [x] Structured logs: one JSON line per event with a request id (`X-Request-Id`), the route as written instead of the address, and errors by name and code only, never their message (`src/log.ts`). A test takes a report from sign in to PDF, recordings that fail included, and fails if anything typed or said reaches the log or the console. (2026-12-22, 69d94ff)
