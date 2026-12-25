@@ -28,4 +28,43 @@ describe("voice settings", () => {
   it("refuses to start half configured, so voice never switches off by accident", () => {
     expect(() => loadConfig({ ...BASE, ...VOICE, AZURE_OPENAI_KEY: "" })).toThrow(/half configured.*AZURE_OPENAI_KEY/);
   });
+
+  it("picks Azure for both halves from the Azure settings alone, as before the split", () => {
+    const config = loadConfig({ ...BASE, ...VOICE });
+    expect(config.VOICE_TRANSCRIBER).toBe("azure");
+    expect(config.VOICE_WRITER).toBe("azure");
+  });
+
+  it("leaves both halves off when nothing is set", () => {
+    const config = loadConfig(BASE);
+    expect(config.VOICE_TRANSCRIBER).toBeUndefined();
+    expect(config.VOICE_WRITER).toBeUndefined();
+  });
+
+  it("accepts each half named outright", () => {
+    const config = loadConfig({ ...BASE, ...VOICE, VOICE_TRANSCRIBER: "azure", VOICE_WRITER: "azure" });
+    expect(config.VOICE_TRANSCRIBER).toBe("azure");
+    expect(config.VOICE_WRITER).toBe("azure");
+  });
+
+  it("checks each half needs only its own settings", () => {
+    const speechOnly = { AZURE_SPEECH_ENDPOINT: VOICE.AZURE_SPEECH_ENDPOINT, AZURE_SPEECH_KEY: VOICE.AZURE_SPEECH_KEY };
+    // The transcriber is complete; the error is only about the missing writer.
+    expect(() => loadConfig({ ...BASE, ...speechOnly })).toThrow(/a transcriber is set but no writer/);
+    expect(() => loadConfig({ ...BASE, ...speechOnly })).not.toThrow(/AZURE_SPEECH/);
+  });
+
+  it("refuses a writer with no transcriber", () => {
+    const writerOnly = { AZURE_OPENAI_ENDPOINT: VOICE.AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_KEY: "k", AZURE_OPENAI_DEPLOYMENT: "gpt-4.1-mini" };
+    expect(() => loadConfig({ ...BASE, ...writerOnly })).toThrow(/a writer is set but no transcriber/);
+  });
+
+  it("refuses a half named without the settings it needs", () => {
+    expect(() => loadConfig({ ...BASE, VOICE_TRANSCRIBER: "azure", VOICE_WRITER: "azure" }))
+      .toThrow(/azure transcriber also needs AZURE_SPEECH_ENDPOINT, AZURE_SPEECH_KEY[\s\S]*azure writer also needs AZURE_OPENAI_ENDPOINT/);
+  });
+
+  it("refuses a choice it doesn't know", () => {
+    expect(() => loadConfig({ ...BASE, ...VOICE, VOICE_WRITER: "someone-else" })).toThrow(/VOICE_WRITER/);
+  });
 });

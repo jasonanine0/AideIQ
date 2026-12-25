@@ -8,7 +8,7 @@ import { inTransaction, type Db } from "../db/pool.js";
 import { HttpError, notFound } from "../errors.js";
 import { HOUSE_TIME_ZONE } from "../houseTime.js";
 import { errorName, log } from "../log.js";
-import { VoiceError, type VoiceService } from "../voice/azure.js";
+import { VoiceError, type Voice } from "../voice/service.js";
 import { fillBlanks, toFields } from "../voice/extract.js";
 import { sendsFrom, type Version } from "./history.js";
 import { renderReportPdf } from "./pdf.js";
@@ -112,7 +112,7 @@ const RECORDING_ERRORS = {
 } as const;
 const isRecordingError = (code: string): code is keyof typeof RECORDING_ERRORS => code in RECORDING_ERRORS;
 
-// Speech can take 90 seconds and extraction 60 (see azure.ts). Anything still processing
+// Azure speech can take 90 seconds and its writer 60 (see voice/azure.ts). Anything still processing
 // well after that is not coming back.
 const RECORDING_STALE_SECONDS = 5 * 60;
 
@@ -126,7 +126,7 @@ type RecordingRow = {
   error_stage: string | null;
 };
 
-export type VoiceOptions = { service: VoiceService | null; maxMb: number; now?: () => Date };
+export type VoiceOptions = { service: Voice | null; maxMb: number; now?: () => Date };
 
 export function reportsRouter(db: Db, cipher: FieldCipher, voice: VoiceOptions = { service: null, maxMb: 25 }): Router {
   const router = Router();
@@ -366,23 +366,27 @@ export function reportsRouter(db: Db, cipher: FieldCipher, voice: VoiceOptions =
     user: AuthUser, by: { userId: string; ip?: string }, reportId: string, audio: Buffer, contentType: string,
     requestId: string | undefined,
   ): Promise<{ row: ReportRow; filled: (keyof ReportFields)[] }> {
-    const service = voice.service!;
+    const { transcriber, writer } = voice.service!;
     const now = voice.now?.() ?? new Date();
-    let transcript: string;
-    let found: ReturnType<typeof toFields>;
-    try {
-      transcript = await service.transcribe(audio, contentType);
-      if (!transcript) throw new HttpError(422, "no_speech", RECORDING_ERRORS.no_speech);
-      found = toFields(await service.extract(transcript, now), now, transcript);
-    } catch (err) {
-      if (err instanceof VoiceError) {
-        // The message is one of the fixed ones in voice/azure.ts: a status or an error's name,
-        // never what Azure sent back, which could quote the recording.
-        log("error", "voice_failed", { request_id: requestId, report_id: reportId, stage: err.stage, reason: err.message });
-        throw new HttpError(502, "voice_failed", RECORDING_ERRORS.voice_failed, { stage: err.stage });
+
+    // Each half fails on its own terms: the stage comes from which call failed, not from
+    // the error, so a provider can't report its failure as the other half's.
+    const step = async <T>(stage: "transcribe" | "extract", provider: string, call: () => Promise<T>): Promise<T> => {
+      try {
+        return await call();
+      } catch (err) {
+        if (!(err instanceof VoiceError)) throw err;
+        // The message is one of the fixed ones a provider writes: a status or an error's
+        // name, never what the service sent back, which could quote the recording.
+        log("error", "voice_failed", { request_id: requestId, report_id: reportId, stage, provider, reason: err.message });
+        throw new HttpError(502, "voice_failed", RECORDING_ERRORS.voice_failed, { stage });
       }
-      throw err;
-    }
+    };
+
+    const transcript = await step("transcribe", transcriber.name, () => transcriber.transcribe(audio, contentType));
+    if (!transcript) throw new HttpError(422, "no_speech", RECORDING_ERRORS.no_speech);
+    const raw = await step("extract", writer.name, () => writer.extract(transcript, now));
+    const found = toFields(raw, now, transcript);
     // Which questions, never the values or quotes that were dropped.
     if (found.rejected.length) {
       log("warn", "voice_dropped_invalid", { request_id: requestId, report_id: reportId, questions: found.rejected.join(",") });

@@ -29,9 +29,14 @@ curl -s localhost:4000/reports -H 'authorization: Bearer <token>'
 
 ## Voice
 
-Staff record what happened in their own words. The API sends the audio to Azure AI Speech (fast transcription), then sends the transcript to Azure OpenAI, which returns the report answers as strict JSON.
+Staff record what happened in their own words. Voice has two halves, each picked by its own setting: a transcriber turns the audio into text, and a writer turns the text into the report answers as strict JSON. Today Azure is the one choice for each: Azure AI Speech (fast transcription) transcribes, and Azure OpenAI writes.
 
-Set all five in `.env` to turn it on. Leave all five out to run without voice; the app then hides the record button.
+| Setting | Choices | Needs |
+|---|---|---|
+| `VOICE_TRANSCRIBER` | `azure` | `AZURE_SPEECH_ENDPOINT`, `AZURE_SPEECH_KEY` |
+| `VOICE_WRITER` | `azure` | `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_KEY`, `AZURE_OPENAI_DEPLOYMENT` |
+
+A half left unset is Azure when any of its Azure settings are given, so setting the five Azure values alone turns voice on, as before. Leave both halves and all five out to run without voice; the app then hides the record button. The API refuses to start with only one half, or with a half missing a setting it needs, so voice never switches off by accident.
 
 ```
 AZURE_SPEECH_ENDPOINT=https://<speech resource>.cognitiveservices.azure.com
@@ -49,12 +54,13 @@ The deployment must support structured outputs (gpt-4o, gpt-4.1 and newer do).
 | A quote is dropped as soon as a person edits that answer, so it never vouches for words the recording didn't say. | `PATCH /reports/:id` |
 | A recording only fills questions that are still blank. It never overwrites an answer staff typed. | `fillBlanks` in `src/voice/extract.ts` |
 | Every value the model returns goes through the same validation as typed answers. Bad values are dropped, not fixed. | `toFields` |
+| Whichever writer is chosen, its answers go through the same quote check and validation. The report routes only know a transcriber and a writer, never a provider. | `src/voice/service.ts`, `src/voice/pick.ts` |
 | The model is told to return null for anything not said, and never to guess. | `extractionPrompt` |
 | The suggested level is only a suggestion. The supervisor confirms it on approval. | `suggested_level` |
 | Audio is never stored. It lives in memory until it has been processed, then it is dropped. The transcript is encrypted like everything else. | `POST /reports/:id/recording` |
 | A recording processed in the background keeps only its outcome: which questions it filled, or an error code. Never the audio, the transcript or an answer. Only the person who sent it can check on it, and one still processing after five minutes is reported as failed so the app stops waiting. | `recordings`, `GET /reports/:id/recordings/:recordingId` |
-| If speech or extraction fails, the report is left unchanged and the error says so. There is no pretend transcript. | same |
-| Access is checked before any audio is sent to Azure. | same |
+| If the transcriber or the writer fails, the report is left unchanged and the error says which half (`stage` is `transcribe` or `extract`, by which call failed). The writer is never called after the transcriber fails. There is no pretend transcript. | same |
+| Access is checked before any audio is sent to a transcriber. | same |
 
 ## Tests
 
@@ -142,7 +148,7 @@ The API writes one JSON line per event to standard output, so a log tool can fil
 |---|---|---|
 | `request` | every response | `method`, `route` (null when nothing matched), `status`, `ms`, `user_id` and `role` when signed in |
 | `unhandled_error` | a 500 | `method`, `route`, `error` (its name), `code` (such as a Postgres error code) |
-| `voice_failed` | Azure speech or extraction failed | `report_id`, `stage`, `reason` (a status or an error's name) |
+| `voice_failed` | the transcriber or the writer failed | `report_id`, `stage` (`transcribe` or `extract`), `provider` (such as `azure`), `reason` (a status or an error's name) |
 | `voice_dropped_invalid`, `voice_dropped_unquoted` | a recording's answer was dropped | `report_id`, `questions` (which ones, comma separated) |
 | `recording_failed`, `recording_outcome_not_saved` | a background recording broke | `report_id`, `recording_id`, `error` |
 | `api_started`, `migrations_applied`, `summaries_filled`, `summaries_not_filled` | start up | counts, names and codes |

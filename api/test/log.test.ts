@@ -8,7 +8,7 @@ import { loadConfig } from "../src/config.js";
 import { migrate } from "../src/db/migrate.js";
 import { createPool, type Db } from "../src/db/pool.js";
 import { log, setLogWriter } from "../src/log.js";
-import { VoiceError, type VoiceService } from "../src/voice/azure.js";
+import { VoiceError, type Voice } from "../src/voice/service.js";
 import type { EvidenceKey, RawExtraction } from "../src/voice/extract.js";
 
 // Its own database schema, so it can run beside the other API tests. Password mode, so a real
@@ -195,19 +195,25 @@ describe("what people type and say never reaches the log", () => {
     const evidence = Object.fromEntries(keys.map((k) => [k, answers[k] !== null ? (quoted ? transcript : `${MARK} never said`) : null]));
     return { ...answers, suggested_level: raw.suggested_level ?? null, evidence } as RawExtraction;
   };
-  const voice = (behaviour: "works" | "unquoted" | "azure_fails" | "breaks"): VoiceService => ({
-    async transcribe() {
-      if (behaviour === "azure_fails") throw new VoiceError("transcribe", "speech service returned 500");
-      if (behaviour === "breaks") throw new TypeError(`cannot read ${MARK}`);
-      return transcript;
+  const voice = (behaviour: "works" | "unquoted" | "azure_fails" | "breaks"): Voice => ({
+    transcriber: {
+      name: "azure",
+      async transcribe() {
+        if (behaviour === "azure_fails") throw new VoiceError("speech service returned 500");
+        if (behaviour === "breaks") throw new TypeError(`cannot read ${MARK}`);
+        return transcript;
+      },
     },
-    async extract() {
-      const raw = { location: `Hallway ${MARK}`, description: `${MARK} tripped on the rug`, suggested_level: "B" as const };
-      return answered(raw, behaviour !== "unquoted");
+    writer: {
+      name: "azure",
+      async extract() {
+        const raw = { location: `Hallway ${MARK}`, description: `${MARK} tripped on the rug`, suggested_level: "B" as const };
+        return answered(raw, behaviour !== "unquoted");
+      },
     },
   });
   const NOW = new Date("2026-11-04T21:00:00Z");
-  const appWith = (v: VoiceService | null) => createApp(config, db, undefined, v, () => NOW);
+  const appWith = (v: Voice | null) => createApp(config, db, undefined, v, () => NOW);
   const record = async (a: ReturnType<typeof createApp>, reportId: string, prefer?: string) => {
     const req = request(a).post(`/reports/${reportId}/recording`).set("Authorization", await as(w.staff)).set("Content-Type", "audio/wav");
     if (prefer) req.set("Prefer", prefer);
@@ -279,7 +285,7 @@ describe("what people type and say never reaches the log", () => {
     expect(entries().find((e) => e.event === "voice_dropped_unquoted")).toMatchObject({
       report_id: reportId, questions: "location,description",
     });
-    expect(entries().find((e) => e.event === "voice_failed")).toMatchObject({ stage: "transcribe", reason: "speech service returned 500" });
+    expect(entries().find((e) => e.event === "voice_failed")).toMatchObject({ stage: "transcribe", provider: "azure", reason: "speech service returned 500" });
     // Every line belongs to a request, so it can be followed back to the one that caused it.
     for (const entry of entries()) expect(entry.request_id).toEqual(expect.any(String));
 

@@ -4,7 +4,7 @@ Voice first incident reporting (ReportRight) for direct support professionals in
 
 | Folder | What it is |
 |---|---|
-| `api/` | Node, Express and Postgres backend. Roles, shift windows, encrypted reports, audit log. |
+| `api/` | Node, Express and Postgres backend. Roles, shift windows, encrypted reports, audit log, and voice recording with the speech and writing services each picked by a setting. |
 | `mobile/` | React Native (Expo) staff app. |
 | `e2e/` | Browser tests that drive the app against a running backend. |
 

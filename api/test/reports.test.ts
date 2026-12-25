@@ -8,7 +8,7 @@ import { migrate } from "../src/db/migrate.js";
 import { createPool, type Db } from "../src/db/pool.js";
 import { FieldCipher } from "../src/crypto.js";
 import { fillMissingSummaries } from "../src/reports/summary.js";
-import { VoiceError, type VoiceService } from "../src/voice/azure.js";
+import { VoiceError, type Transcriber, type Voice, type Writer } from "../src/voice/service.js";
 import type { EvidenceKey, RawExtraction } from "../src/voice/extract.js";
 
 const SECRET = "test-secret-that-is-at-least-32-characters";
@@ -798,7 +798,8 @@ describe("plain summary columns", () => {
 
 describe("voice recording", () => {
   // A stand in for Azure in tests only. The running app has no pretend mode.
-  class StubVoice implements VoiceService {
+  class StubVoice implements Transcriber, Writer {
+    readonly name = "stub";
     calls = 0;
     // Unless a test gives its own quotes, every answer cites the whole transcript, which is always found.
     constructor(
@@ -809,11 +810,11 @@ describe("voice recording", () => {
     ) {}
     async transcribe() {
       this.calls++;
-      if (this.fail === "transcribe") throw new VoiceError("transcribe", "speech service returned 500");
+      if (this.fail === "transcribe") throw new VoiceError("speech service returned 500");
       return this.transcript;
     }
     async extract() {
-      if (this.fail === "extract") throw new VoiceError("extract", "language service returned 429");
+      if (this.fail === "extract") throw new VoiceError("language service returned 429");
       const answers = { ...NOTHING, ...this.raw };
       const evidence = Object.fromEntries(
         Object.keys(NOTHING.evidence).map((k) => {
@@ -838,7 +839,10 @@ describe("voice recording", () => {
     },
   };
   const NOW = new Date("2026-11-04T21:00:00Z"); // 4pm in New Jersey
-  const voiceApp = (service: VoiceService | null) => createApp(config, db, undefined, service, () => NOW);
+  // One stub plays both halves unless a test hands in a separate transcriber and writer.
+  const both = (stub: StubVoice): Voice => ({ transcriber: stub, writer: stub });
+  const voiceApp = (service: StubVoice | Voice | null) =>
+    createApp(config, db, undefined, service instanceof StubVoice ? both(service) : service, () => NOW);
   const AUDIO = Buffer.from("RIFF fake wav bytes");
 
   const record = async (a: ReturnType<typeof createApp>, reportId: string, user = w.staff) =>
@@ -947,6 +951,39 @@ describe("voice recording", () => {
     expect(after.body.transcript).toBeNull();
   });
 
+  it("hands the transcript from the transcriber to the writer, two separate services", async () => {
+    const reportId = await draft({});
+    const heard: string[] = [];
+    const res = await record(voiceApp({
+      transcriber: { name: "speech", transcribe: async () => "It happened in the kitchen." },
+      writer: {
+        name: "words",
+        extract: async (transcript) => {
+          heard.push(transcript);
+          return new StubVoice(transcript, { location: "Kitchen" }).extract();
+        },
+      },
+    }), reportId);
+    expect(res.status).toBe(200);
+    expect(heard).toEqual(["It happened in the kitchen."]);
+    expect(res.body.fields).toEqual({ location: "Kitchen" });
+    expect(res.body.evidence.location).toMatch(/^It happened in the kitchen/);
+  });
+
+  it("names the half that failed by which call failed, and never calls the writer after speech fails", async () => {
+    const reportId = await draft({});
+    let writerCalls = 0;
+    const writer: Writer = { name: "words", extract: async () => { writerCalls++; return new StubVoice("x").extract(); } };
+    const speechDown = await record(voiceApp({ transcriber: new StubVoice("", {}, "transcribe"), writer }), reportId);
+    expect(speechDown.status).toBe(502);
+    expect(speechDown.body.error.details).toEqual({ stage: "transcribe" });
+    expect(writerCalls).toBe(0);
+
+    const writerDown = await record(voiceApp({ transcriber: new StubVoice("words"), writer: new StubVoice("words", {}, "extract") }), reportId);
+    expect(writerDown.status).toBe(502);
+    expect(writerDown.body.error.details).toEqual({ stage: "extract" });
+  });
+
   it("says so when the recording is silent", async () => {
     const reportId = await draft({});
     const res = await record(voiceApp(new StubVoice("")), reportId);
@@ -981,7 +1018,7 @@ describe("voice recording", () => {
   });
 
   it("limits recordings per person, since each one costs money", async () => {
-    const tight = createApp({ ...config, RECORDINGS_PER_MINUTE: 2 }, db, undefined, new StubVoice("It happened in the kitchen."), () => NOW);
+    const tight = createApp({ ...config, RECORDINGS_PER_MINUTE: 2 }, db, undefined, both(new StubVoice("It happened in the kitchen.")), () => NOW);
     const reportId = await draft({});
     expect((await record(tight, reportId)).status).toBe(200);
     expect((await record(tight, reportId)).status).toBe(200);
@@ -1125,7 +1162,7 @@ describe("voice recording", () => {
     });
 
     it("is not slowed by the per minute recording limit when the app checks back", async () => {
-      const tight = createApp({ ...config, RECORDINGS_PER_MINUTE: 1 }, db, undefined, new StubVoice("words"), () => NOW);
+      const tight = createApp({ ...config, RECORDINGS_PER_MINUTE: 1 }, db, undefined, both(new StubVoice("words")), () => NOW);
       const reportId = await draft({});
       const sent = await send(tight, reportId);
       expect(sent.status).toBe(202);

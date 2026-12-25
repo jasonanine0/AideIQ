@@ -16,13 +16,14 @@ import { reportsRouter } from "./reports/routes.js";
 import { shiftsRouter } from "./shifts/routes.js";
 import { housesFor } from "./staff/houses.js";
 import { staffRouter } from "./staff/routes.js";
-import { voiceFromConfig, type VoiceService } from "./voice/azure.js";
+import { voiceFromConfig } from "./voice/pick.js";
+import type { Voice } from "./voice/service.js";
 
 export function createApp(
   config: Config,
   db: Db,
   verifier: TokenVerifier = verifierFromConfig(config),
-  voice: VoiceService | null = voiceFromConfig(config),
+  voice: Voice | null = voiceFromConfig(config),
   now?: () => Date,
 ) {
   const app = express();

@@ -1,7 +1,8 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { AzureVoiceService, VoiceError } from "../src/voice/azure.js";
+import { AzureTranscriber, AzureWriter } from "../src/voice/azure.js";
+import { VoiceError } from "../src/voice/service.js";
 import { EXTRACTION_SCHEMA } from "../src/voice/extract.js";
 
 // A local server standing in for Azure, so we can check exactly what we send.
@@ -26,13 +27,15 @@ beforeAll(async () => {
 });
 afterAll(() => new Promise<void>((ok) => server.close(() => ok())));
 
-const service = () => new AzureVoiceService(`${base}/`, "speech-key", base, "openai-key", "gpt-4.1-mini");
+// Each half is built from its own settings only.
+const transcriber = () => new AzureTranscriber(`${base}/`, "speech-key");
+const writer = () => new AzureWriter(base, "openai-key", "gpt-4.1-mini");
 
 describe("Azure speech", () => {
   it("posts the audio as multipart with the documented fields", async () => {
     seen = [];
     reply = () => ({ status: 200, body: { combinedPhrases: [{ text: "Hello there." }], phrases: [] } });
-    const text = await service().transcribe(Buffer.from("WAVDATA"), "audio/wav");
+    const text = await transcriber().transcribe(Buffer.from("WAVDATA"), "audio/wav");
     expect(text).toBe("Hello there.");
     const req = seen[0]!;
     expect(req.method).toBe("POST");
@@ -48,7 +51,7 @@ describe("Azure speech", () => {
 
   it("fails loudly on an error status", async () => {
     reply = () => ({ status: 401, body: { error: "bad key" } });
-    await expect(service().transcribe(Buffer.from("x"), "audio/wav")).rejects.toThrow(VoiceError);
+    await expect(transcriber().transcribe(Buffer.from("x"), "audio/wav")).rejects.toThrow(VoiceError);
   });
 });
 
@@ -56,7 +59,7 @@ describe("Azure OpenAI", () => {
   it("asks for strict JSON matching the schema", async () => {
     seen = [];
     reply = () => ({ status: 200, body: { choices: [{ message: { content: '{"location":"Van"}' } }] } });
-    const out = await service().extract("It happened in the van.", new Date("2026-11-04T21:00:00Z"));
+    const out = await writer().extract("It happened in the van.", new Date("2026-11-04T21:00:00Z"));
     expect(out).toEqual({ location: "Van" });
     const req = seen[0]!;
     expect(req.url).toBe("/openai/v1/chat/completions");
@@ -77,8 +80,8 @@ describe("Azure OpenAI", () => {
 
   it("fails loudly when the model refuses or returns nothing", async () => {
     reply = () => ({ status: 200, body: { choices: [{ message: { content: null, refusal: "no" } }] } });
-    await expect(service().extract("x", new Date())).rejects.toThrow(VoiceError);
+    await expect(writer().extract("x", new Date())).rejects.toThrow(VoiceError);
     reply = () => ({ status: 200, body: { choices: [{ message: { content: "not json" } }] } });
-    await expect(service().extract("x", new Date())).rejects.toThrow(VoiceError);
+    await expect(writer().extract("x", new Date())).rejects.toThrow(VoiceError);
   });
 });
