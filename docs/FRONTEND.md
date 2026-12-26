@@ -29,5 +29,5 @@ Nothing yet.
 
 ## Done
 
-- [x] App store setup: EAS build configuration for TestFlight and Google Play internal testing, with the steps in the mobile README. Building needs Jason's Apple and Google developer accounts, so write down exactly what he has to do. (2026-12-25)
+- [x] App store setup: EAS build configuration for TestFlight and Google Play internal testing, with the steps in the mobile README. Building needs Jason's Apple and Google developer accounts, so write down exactly what he has to do. (2026-12-25, d32207a)
 - [x] First pass on the look: the AideIQ mark and app icons, new colours and titles, voice first on the staff home screen, a live waveform while recording, and highlighted quotes. (2026-12-25)
