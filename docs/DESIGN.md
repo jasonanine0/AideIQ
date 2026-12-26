@@ -29,6 +29,7 @@ You say it, it becomes a record, and your own words stay beside every answer. Ea
 | Titles and figures | Schibsted Grotesk Bold |
 | Everything read or typed | Inter |
 | Mark | Three spoken bars, then a written line |
+| Launch screen | Canvas with the mark in night, no tile and no highlighter, so it matches the first screen and nothing flashes |
 
 ## What makes it look machine made
 

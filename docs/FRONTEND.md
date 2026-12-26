@@ -6,7 +6,6 @@ Never change `api/` from here. If a screen needs something the API doesn't have,
 
 ## Up next
 
-- [ ] App store setup: EAS build configuration for TestFlight and Google Play internal testing, with the steps in the mobile README. Building needs Jason's Apple and Google developer accounts, so write down exactly what he has to do.
 - [ ] Supervisor home: reports first, and the most urgent one unmissable. Shifts, staff, pilot numbers and house location move behind one plain list, not four cards of the same size.
 - [ ] Review screen: each answer beside the words that support it, and answers with no quote clearly told apart. Tapping a quote opens the transcript at that spot.
 - [ ] The moment the answers arrive: they fill in one after another with their quotes, in under two seconds, and at once when reduced motion is on.
@@ -30,4 +29,5 @@ Nothing yet.
 
 ## Done
 
+- [x] App store setup: EAS build configuration for TestFlight and Google Play internal testing, with the steps in the mobile README. Building needs Jason's Apple and Google developer accounts, so write down exactly what he has to do. (2026-12-25)
 - [x] First pass on the look: the AideIQ mark and app icons, new colours and titles, voice first on the staff home screen, a live waveform while recording, and highlighted quotes. (2026-12-25)

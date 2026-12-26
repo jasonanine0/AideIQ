@@ -16,10 +16,13 @@ def mark(size, scale, bars, line, background):
     return f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}">{bg}{"".join(out)}</svg>'
 
 # Android masks its foreground to the middle two thirds, so the mark is smaller there.
+# The launch screen is the canvas colour of the first screen with the mark in night, no tile and
+# no highlighter, so opening the app doesn't flash dark then light. Android 12 and later crop the
+# launch image to a circle, so the mark sits well inside it.
 ICONS = {
     "icon": (1024, mark(1024, 0.95, HIGHLIGHT, WHITE, NIGHT)),
     "favicon": (48, mark(48, 1.05, HIGHLIGHT, WHITE, NIGHT)),
-    "splash-icon": (1024, mark(1024, 0.6, HIGHLIGHT, WHITE, NIGHT)),
+    "splash-icon": (1024, mark(1024, 0.6, NIGHT, NIGHT, None)),
     "android-icon-foreground": (512, mark(512, 0.62, HIGHLIGHT, WHITE, None)),
     "android-icon-background": (512, f'<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512"><rect width="512" height="512" fill="{NIGHT}"/></svg>'),
     "android-icon-monochrome": (432, mark(432, 0.62, WHITE, WHITE, None)),

@@ -22,6 +22,7 @@ npm run typecheck # strict, unused code is an error
 
 | Screen | What it does |
 |---|---|
+| Opening the app | The launch screen is the canvas colour of the first screen with the AideIQ mark in night, so the phone doesn't flash white or show a placeholder before sign in. It only shows on a real build, not in Expo Go or the browser. |
 | Sign in | Work email and password. Wrong details, a locked account and the reason you were signed out (idle, expired, off shift) each get a plain message. Against a server in dev mode, one tap demo accounts show below. Staff set up for more than one house are then asked which house they're at, home house marked; a house with no shift for them now says so and lets them pick again. |
 | Every screen | Names the house signed in to, under the title, so staff who cover more than one house always know which one they're filing for. |
 | Change password | From the home screen. At least 12 characters. |
@@ -38,9 +39,40 @@ npm run typecheck # strict, unused code is an error
 | Pilot numbers (supervisor) | A card on the review list says in one line how many reports were sent in the last 30 days, how long they took on average from start to send, and how many were sent back. "See pilot numbers" opens the full screen: the average and middle time from opening a report to sending it the first time, and the share of reports sent back at least once, for the last 30 or 90 days, with the dates they cover. Each report counts once, however often it went back and forth. |
 | Review (supervisor) | Staff's answers read only, with the recording transcript if there is one. The supervisor picks the Circular #14 code from a list, each code with its level and a short plain label: the codes that fit the incident type staff chose come first, and "Show every code" opens the rest. The supervisor then picks the level (the recording's suggestion is shown, never preselected, and an A+ or A suggestion gets its own notice saying what that level would mean), and records the guardian call if staff didn't. If that level is lower than the one the circular gives the code, a warning says so before approving. Approve locks it, and approved reports have Download PDF (share sheet on a phone, a normal download in a browser). Send back asks for a note that staff see at the top of the report. When staff send a report again after a send back, a "What staff changed" card at the top shows the note they were answering and each answer they changed, before and after, newest send first. Answers the supervisor filled in while reviewing are not counted as staff changes. If the changes can't be loaded the card says so, and the report still opens. Below the review, "Who opened this" lists everyone who started, opened, changed, sent, sent back, approved or downloaded the report, and who looked at its history or this list, newest first, from the audit log. The same person doing the same thing several times in a row is one line with a count. It is asked for once the report has opened, so it ends with this visit, and again after a PDF download. It shows the newest eight, with "Show all" for the rest. |
 
+## Build for TestFlight and Google Play
+
+`eas.json` has two build profiles. `production` makes store builds (an `.ipa` for TestFlight, an `.aab` for Google Play) and numbers each one itself. `preview` makes builds you install straight from a link: an APK on Android, and on iPhone only for devices you register first with `eas device:create`. `eas submit` sends production builds to TestFlight and to Google Play's internal testing track. The bundle ID and Android package are both `app.aideiq.mobile`.
+
+Every build checks that `EXPO_PUBLIC_API_URL` is an `https://` address before it starts (`scripts/check-build-env.js`, run by the `eas-build-pre-install` hook), so a store build can never quietly point at `localhost`.
+
+### What Jason has to do once
+
+1. Join the Apple Developer Program (paid, yearly) and open a Google Play developer account (one off fee). A personal Play account has to run a closed test with at least 12 testers for 14 days before it can publish to everyone; an organisation account doesn't, but needs a D-U-N-S number. Internal testing works either way.
+2. Make a free Expo account, then on your computer: `npm install -g eas-cli`, `eas login`, and in `mobile/` run `eas init`. That links the project and adds its ID and owner to `app.json`; commit that change.
+3. If you want a different bundle ID than `app.aideiq.mobile`, change `ios.bundleIdentifier` and `android.package` in `app.json` now. Neither can change once a build is in the stores.
+4. Give each profile the API's address (plain text is fine, it isn't a secret):
+   ```bash
+   eas env:create --environment production --name EXPO_PUBLIC_API_URL --value https://<your api> --visibility plaintext
+   eas env:create --environment preview --name EXPO_PUBLIC_API_URL --value https://<your api> --visibility plaintext
+   ```
+5. iPhone: `eas build -p ios --profile production`. It asks you to sign in to Apple and makes the certificates for you. Then `eas submit -p ios --latest`, which creates the app in App Store Connect the first time. In App Store Connect, under TestFlight, add people from your team as internal testers (up to 100). Internal testers get it without Apple's review.
+6. Encryption: `app.json` tells Apple the app uses no encryption beyond what's exempt (`ios.config.usesNonExemptEncryption: false`), because it only uses HTTPS and the phone's own keychain. Check that's still true before each release, or App Store Connect will ask.
+7. Android: in Play Console choose Create app, and work through "Set up your app" (privacy policy link, data safety, app access and the rest). Make a Google service account key by following [expo.fyi/creating-google-service-account](https://expo.fyi/creating-google-service-account), then give it to EAS with `eas credentials --platform android` (production, Google Service Account). Then `eas build -p android --profile production` and `eas submit -p android --latest`. The release lands on internal testing as a draft; add your testers' emails under Internal testing and roll it out.
+8. Once the Play store listing is complete, change `releaseStatus` in `eas.json` from `draft` to `completed`, so later builds go straight to testers.
+
+Testers sign in with a real AideIQ account on that API, and every check still applies: they need a shift, and they must be at the house if its location is set.
+
+### Each build after that
+
+```bash
+eas build --profile production --platform all --auto-submit
+```
+
+Build numbers go up by themselves. Change `version` in `app.json` when you want testers to see a new version number.
+
 ## Design
 
-The rules, and the reasons for them, are in [docs/DESIGN.md](../docs/DESIGN.md). In short: pine is the brand and the main action, dark panels are for speaking, the highlighter marks only words someone really said, and amber and red mean something needs action. Titles are Schibsted Grotesk, everything else is Inter, and icons are [lucide](https://github.com/lucide-icons/lucide). The styles live in `src/theme.ts` and `src/ui/`. The app icons are drawn by `scripts/icons.py`.
+The rules, and the reasons for them, are in [docs/DESIGN.md](../docs/DESIGN.md). In short: pine is the brand and the main action, dark panels are for speaking, the highlighter marks only words someone really said, and amber and red mean something needs action. Titles are Schibsted Grotesk, everything else is Inter, and icons are [lucide](https://github.com/lucide-icons/lucide). The styles live in `src/theme.ts` and `src/ui/`. The app icons and the launch screen mark are drawn by `scripts/icons.py`.
 
 ## How it behaves
 
@@ -64,6 +96,10 @@ The rules, and the reasons for them, are in [docs/DESIGN.md](../docs/DESIGN.md).
 
 ```
 App.tsx                 providers and navigation
+app.json                name, icons, launch screen, bundle ID, permissions
+eas.json                build and submit profiles for TestFlight and Google Play
+scripts/icons.py        draws the app icons and the launch screen mark
+scripts/check-build-env.js  stops a store build with no https API address
 src/api/                typed client and response types (mirror aideiq-api)
 src/houseTime.ts        the house clock: today, now, and times as typed for the API
 src/auth/               session, idle sign out, token storage, which house after the password

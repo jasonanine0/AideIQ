@@ -6,14 +6,20 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
+    "primaryColor": "#14463C",
     "ios": {
+      "bundleIdentifier": "app.aideiq.mobile",
       "supportsTablet": true,
+      "config": {
+        "usesNonExemptEncryption": false
+      },
       "infoPlist": {
         "NSMicrophoneUsageDescription": "AideIQ records your incident account so it can fill in the report for you to check.",
         "NSLocationWhenInUseUsageDescription": "AideIQ checks you're at your house before you can file a report. Your location is never stored."
       }
     },
     "android": {
+      "package": "app.aideiq.mobile",
       "adaptiveIcon": {
         "backgroundColor": "#0F2F28",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -26,6 +32,14 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 96,
+          "backgroundColor": "#F3F6F4"
+        }
+      ],
       [
         "expo-audio",
         {
